@@ -1,0 +1,237 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  Menu,
+  X,
+  User,
+  LayoutDashboard,
+  FileText,
+  Calendar,
+  Settings,
+  Search,
+  Bookmark,
+  ShieldCheck,
+  CreditCard,
+  History,
+  AlertTriangle,
+  Briefcase,
+  TrendingUp,
+  MessageSquareText,
+  Building2,
+  UserPlus,
+} from "lucide-react";
+import { NotificationCenter } from "./NotificationCenter";
+import { SignOutButton } from "./SignOutButton";
+
+interface DashboardLayoutProps {
+  children: React.ReactNode;
+  role: "candidate" | "employer" | "admin";
+}
+
+export function DashboardLayout({ children, role }: DashboardLayoutProps) {
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isSessionVerified, setIsSessionVerified] = useState(false);
+  const [accountName, setAccountName] = useState("");
+  const pathname = usePathname();
+
+  useEffect(() => {
+    let active = true;
+
+    const verifySession = async () => {
+      try {
+        const response = await fetch("/api/auth/me", { cache: "no-store" });
+        if (!response.ok) throw new Error("Session is not active.");
+        const result = (await response.json()) as { account?: { role?: string; name?: string; email?: string } };
+        if (!result.account || result.account.role !== role) {
+          window.location.replace(`/login?role=${role}`);
+          return;
+        }
+        if (active) {
+          setAccountName(result.account.name?.trim() || result.account.email?.trim() || "");
+          setIsSessionVerified(true);
+        }
+      } catch {
+        if (active) window.location.replace(`/login?role=${role}`);
+      }
+    };
+
+    void verifySession();
+    return () => { active = false; };
+  }, [role]);
+
+  const navItems = {
+    candidate: [
+      { name: "Overview", href: "/candidate", icon: LayoutDashboard },
+      { name: "My Profile", href: "/candidate/profile", icon: User },
+      { name: "Interviews", href: "/candidate/interviews", icon: Calendar },
+      { name: "My Placements", href: "/candidate/placements", icon: Briefcase },
+      { name: "Requests", href: "/candidate/applications", icon: Briefcase },
+      { name: "Events", href: "/candidate/events", icon: Calendar },
+      { name: "Feedback", href: "/candidate/feedback", icon: MessageSquareText },
+    ],
+    employer: [
+      { name: "Overview", href: "/employer", icon: LayoutDashboard },
+      { name: "Search Talent", href: "/employer/search", icon: Search },
+      { name: "Saved Talent", href: "/employer/saved", icon: Bookmark },
+      { name: "Organization", href: "/employer/profile", icon: Building2 },
+      { name: "Organization documents", href: "/employer/profile/documents", icon: FileText },
+      { name: "Account settings", href: "/employer/settings", icon: Settings },
+      { name: "Placements", href: "/employer/placements", icon: Briefcase },
+      { name: "Recruitment requests", href: "/employer/applications", icon: Briefcase },
+      { name: "Interviews", href: "/employer/interviews", icon: Calendar },
+      { name: "Subscription", href: "/employer/subscription", icon: FileText },
+    ],
+    admin: [
+      { name: "Overview", href: "/admin", icon: LayoutDashboard },
+      { name: "Candidate Invitations", href: "/admin/invitations", icon: UserPlus },
+      { name: "Invitation History", href: "/admin/invitations/history", icon: History },
+      { name: "Candidate Review", href: "/admin/verifications", icon: ShieldCheck },
+      { name: "Organization Review", href: "/admin/organizations", icon: Building2 },
+      { name: "Decline Monitoring", href: "/admin/decline-monitoring", icon: AlertTriangle },
+      { name: "Confidential Feedback", href: "/admin/feedback", icon: MessageSquareText },
+      { name: "Events", href: "/admin/events", icon: Calendar },
+      { name: "Recruitment controls", href: "/admin/recruitment", icon: Briefcase },
+      { name: "Finance & Payments", href: "/admin/finance", icon: CreditCard },
+      { name: "Placement Funnel", href: "/admin/placements", icon: TrendingUp },
+    ],
+  };
+
+  const currentNav = navItems[role] || [];
+  const overviewHref = currentNav[0]?.href ?? "/";
+  const activeNavHref = currentNav
+    .filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
+    .reduce((activeHref, item) => item.href.length > activeHref.length ? item.href : activeHref, "");
+  const roleTitle = {
+    candidate: "Professional",
+    employer: "Employer",
+    admin: "Rohobot Admin",
+  }[role];
+  const displayName = accountName || roleTitle;
+  const accountInitials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join("") || "RH";
+  const accountHref = role === "candidate" ? "/candidate/profile" : role === "employer" ? "/employer/settings" : "/admin";
+  const accountDestination = role === "admin" ? "Admin dashboard" : "My profile";
+
+  if (!isSessionVerified) {
+    return <main className="flex min-h-screen items-center justify-center bg-[var(--color-background)]"><p role="status" className="text-sm text-slate-600">Checking your session...</p></main>;
+  }
+
+  return (
+    <div className="relative min-h-screen flex bg-[var(--color-background)]">
+      <div className="brand-ribbon fixed inset-x-0 top-0 z-30 h-1" aria-hidden="true" />
+      {/* Desktop Sidebar */}
+      <aside className="fixed z-20 hidden h-full w-64 flex-col border-r border-slate-200 bg-white md:flex">
+        <div className="h-16 flex items-center px-6 border-b border-slate-100">
+          <Link
+            href={overviewHref}
+            aria-label={`Rohobot ${roleTitle} overview`}
+            className="text-xl font-bold text-primary-700 flex items-center gap-2"
+          >
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent-600 text-sm font-bold text-white shadow-sm">
+              RH
+            </span>
+            Rohobot
+          </Link>
+        </div>
+        <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
+          <div className="mb-4 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+            {roleTitle} portal
+          </div>
+          {currentNav.map((item) => {
+            const isActive = item.href === activeNavHref;
+            return (
+              <Link
+                key={item.name}
+                href={item.href}
+                aria-current={isActive ? "page" : undefined}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                  isActive
+                    ? "bg-primary-50 text-primary-700"
+                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                }`}
+              >
+                <item.icon
+                  className={`w-5 h-5 ${isActive ? "text-primary-600" : "text-slate-400"}`}
+                />
+                {item.name}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="p-4 border-t border-slate-100">
+          <SignOutButton role={role} />
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col md:ml-64">
+        {/* Topbar */}
+        <header className="sticky top-1 z-10 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6">
+          <div className="flex items-center md:hidden">
+            <button
+              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+              aria-label={isMobileMenuOpen ? "Close navigation" : "Open navigation"}
+              aria-expanded={isMobileMenuOpen}
+              className="rounded-md p-2 text-slate-600 hover:bg-primary-50 hover:text-primary-800"
+            >
+              {isMobileMenuOpen ? (
+                <X className="w-6 h-6" />
+              ) : (
+                <Menu className="w-6 h-6" />
+              )}
+            </button>
+          </div>
+
+          <div className="flex items-center gap-4 ml-auto">
+            {/* Replaced static bell with the functional NotificationCenter */}
+            <NotificationCenter role={role} />
+            
+            <Link
+              href={accountHref}
+              title={`${displayName} · ${accountDestination}`}
+              aria-label={`${accountDestination} for ${displayName}`}
+              className="flex items-center gap-2 rounded-full text-xs font-bold text-primary-800 transition hover:text-primary-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2"
+            >
+              <span className="hidden max-w-40 truncate sm:block">{displayName}</span>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-primary-200 bg-primary-100">{accountInitials}</span>
+            </Link>
+          </div>
+        </header>
+
+        {/* Mobile Menu */}
+        {isMobileMenuOpen && (
+          <nav aria-label={`${roleTitle} navigation`} className="border-b border-slate-200 bg-white p-4 md:hidden">
+            {currentNav.map((item) => (
+              <Link
+                key={item.name}
+                href={item.href}
+                onClick={() => setIsMobileMenuOpen(false)}
+                aria-current={pathname === item.href ? "page" : undefined}
+                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${
+                  pathname === item.href
+                    ? "bg-primary-50 text-primary-800"
+                    : "text-slate-600 hover:bg-primary-50"
+                }`}
+              >
+                <item.icon className="w-5 h-5" />
+                {item.name}
+              </Link>
+            ))}
+          </nav>
+        )}
+
+        {/* Page Content */}
+        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+          <div className="max-w-7xl mx-auto">{children}</div>
+        </main>
+      </div>
+    </div>
+  );
+}

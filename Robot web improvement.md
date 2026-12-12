@@ -1,0 +1,28 @@
+- [X] Account settings in sidebar+++++++++++
+- [X] Document upload on next page after the
+- [X] No register or signup
+- [X] Only organization registration
+- [ ] Candidate register with QR code
+- [X] Do not pass any admin credential
+- [X] Invitation history on another tab: admin verified email, unverified, send filters
+- [X] Add ID for invitation; remove the sent/unsent button
+- [X] `/api/v1/create`: remove the stick with the message
+- [X] Recruitment control: visible only rejections; remove description; only add, delete, update
+- [ ] Remove the duplication for price changes
+- [X] Admin must see details before approve or reject on verification
+- [X] Candidate review like organization review
+- [ ] Remove workflow review
+- [X] On decline monitor remove the add note
+- [ ] For granted permission write the Candidate name; finish this work only on frontend
+- [X] Admin token decode
+- [X] Visible subscription choice for only approved organizations
+- [X] Use these candidate availability values:
+  - [X] `AVAILABLE = "available", "Available"`
+  - [X] `UNAVAILABLE = "unavailable", "Unavailable"`
+  - [X] `EMPLOYED = "employed", "Employed"`
+  - [X] make the work experience form visible butoon for submit the experience letter and disable end date for candidte choose currently work here
+  - [ ] Notification work
+  - [X] fixed inernal server error
+  - [ ] FINISH THE MOBILE APP WITH ALL THE 102 ENDPOINTS AND TEST WITH IOS AND ANDROID FROIM MONDAY TO THURSDAY
+  - [ ] DEPLOY THE WEB NEXT WEEK   FROM MONDAY
+  - [X] when a user touch the rohobot button redirect them into their profile overview do not logout them
