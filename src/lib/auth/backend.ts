@@ -13,10 +13,25 @@ export type BackendErrorBody = {
 };
 
 export async function backendRequest(path: string, init: RequestInit = {}) {
-  return fetch(`${BACKEND_API_URL}${path}`, {
-    ...init,
-    cache: "no-store",
-  });
+  const method = (init.method ?? "GET").toUpperCase();
+  const retryable = !init.signal && (method === "GET" || method === "HEAD");
+  const attempts = retryable ? 2 : 1;
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await fetch(`${BACKEND_API_URL}${path}`, {
+        ...init,
+        cache: "no-store",
+      });
+    } catch (error) {
+      lastError = error;
+      if (attempt === attempts) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+
+  throw lastError;
 }
 
 export async function readBackendBody(response: Response): Promise<unknown> {

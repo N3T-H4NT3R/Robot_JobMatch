@@ -10,7 +10,6 @@ import {
   LayoutDashboard,
   FileText,
   Calendar,
-  Settings,
   Search,
   Bookmark,
   ShieldCheck,
@@ -25,6 +24,7 @@ import {
 } from "lucide-react";
 import { NotificationCenter } from "./NotificationCenter";
 import { SignOutButton } from "./SignOutButton";
+import { getAccountImage, type AccountImageRole } from "@/lib/api/services/account-image";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -35,6 +35,7 @@ export function DashboardLayout({ children, role }: DashboardLayoutProps) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSessionVerified, setIsSessionVerified] = useState(false);
   const [accountName, setAccountName] = useState("");
+  const [accountImageUrl, setAccountImageUrl] = useState("");
   const pathname = usePathname();
 
   useEffect(() => {
@@ -58,9 +59,29 @@ export function DashboardLayout({ children, role }: DashboardLayoutProps) {
       }
     };
 
+    const updateAccountName = (event: Event) => {
+      const detail = (event as CustomEvent<{ first_name?: string; middle_name?: string; last_name?: string; imageUrl?: string }>).detail;
+      const name = [detail.first_name, detail.middle_name, detail.last_name].filter(Boolean).join(" ").trim();
+      if (active && name) setAccountName(name);
+      if (active && detail.imageUrl) setAccountImageUrl(detail.imageUrl);
+    };
+
+    window.addEventListener("rohobot:profile-updated", updateAccountName);
     void verifySession();
-    return () => { active = false; };
+    return () => {
+      active = false;
+      window.removeEventListener("rohobot:profile-updated", updateAccountName);
+    };
   }, [role]);
+
+  useEffect(() => {
+    if (!isSessionVerified || role === "admin") return;
+    let active = true;
+    void getAccountImage(role as AccountImageRole)
+      .then((url) => { if (active) setAccountImageUrl(url); })
+      .catch((error: unknown) => { console.error("Could not load account image.", error); });
+    return () => { active = false; };
+  }, [isSessionVerified, role]);
 
   const navItems = {
     candidate: [
@@ -78,11 +99,11 @@ export function DashboardLayout({ children, role }: DashboardLayoutProps) {
       { name: "Saved Talent", href: "/employer/saved", icon: Bookmark },
       { name: "Organization", href: "/employer/profile", icon: Building2 },
       { name: "Organization documents", href: "/employer/profile/documents", icon: FileText },
-      { name: "Account settings", href: "/employer/settings", icon: Settings },
       { name: "Placements", href: "/employer/placements", icon: Briefcase },
       { name: "Recruitment requests", href: "/employer/applications", icon: Briefcase },
       { name: "Interviews", href: "/employer/interviews", icon: Calendar },
       { name: "Subscription", href: "/employer/subscription", icon: FileText },
+      { name: "Subscription usage", href: "/employer/subscription-usage", icon: FileText },
     ],
     admin: [
       { name: "Overview", href: "/admin", icon: LayoutDashboard },
@@ -116,8 +137,8 @@ export function DashboardLayout({ children, role }: DashboardLayoutProps) {
     .slice(0, 2)
     .map((part) => part.charAt(0).toUpperCase())
     .join("") || "RH";
-  const accountHref = role === "candidate" ? "/candidate/profile" : role === "employer" ? "/employer/settings" : "/admin";
-  const accountDestination = role === "admin" ? "Admin dashboard" : "My profile";
+  const accountHref = role === "candidate" ? "/candidate/settings" : role === "employer" ? "/employer/settings" : "/admin";
+  const accountDestination = role === "admin" ? "Admin dashboard" : "Account settings";
 
   if (!isSessionVerified) {
     return <main className="flex min-h-screen items-center justify-center bg-[var(--color-background)]"><p role="status" className="text-sm text-slate-600">Checking your session...</p></main>;
@@ -199,7 +220,12 @@ export function DashboardLayout({ children, role }: DashboardLayoutProps) {
               aria-label={`${accountDestination} for ${displayName}`}
               className="group relative flex items-center rounded-full text-xs font-bold text-primary-800 transition hover:text-primary-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2"
             >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-primary-200 bg-primary-100">{accountInitials}</span>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-primary-200 bg-primary-100">
+                {accountImageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={accountImageUrl} alt="" className="h-full w-full object-cover" />
+                ) : accountInitials}
+              </span>
               <span className="pointer-events-none absolute right-0 top-full mt-2 whitespace-nowrap rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white opacity-0 shadow-lg transition-all duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">
                 {displayName}
               </span>

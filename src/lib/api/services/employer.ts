@@ -34,6 +34,26 @@ export const DEFAULT_MATCHING_CONFIG: MatchingConfig = { immediateAvailabilityBo
 
 const savedIds = new Set<string>();
 const normalize = (value: string) => value.toLowerCase().replaceAll("_", " ").replaceAll("-", " ");
+const CANDIDATE_CACHE_TTL_MS = 30_000;
+let candidateProfilesCache: { profiles: ProfessionalProfile[]; expiresAt: number } | null = null;
+let candidateProfilesRequest: Promise<ProfessionalProfile[]> | null = null;
+
+function loadCandidateProfiles(): Promise<ProfessionalProfile[]> {
+  if (candidateProfilesCache && candidateProfilesCache.expiresAt > Date.now()) {
+    return Promise.resolve(candidateProfilesCache.profiles);
+  }
+  if (candidateProfilesRequest) return candidateProfilesRequest;
+
+  candidateProfilesRequest = professionalsService.candidates()
+    .then((profiles) => {
+      candidateProfilesCache = { profiles, expiresAt: Date.now() + CANDIDATE_CACHE_TTL_MS };
+      return profiles;
+    })
+    .finally(() => {
+      candidateProfilesRequest = null;
+    });
+  return candidateProfilesRequest;
+}
 
 function mapProfile(profile: ProfessionalProfile): MatchedCandidate {
   const qualifications = profile.qualifications ?? [];
@@ -56,7 +76,7 @@ function mapProfile(profile: ProfessionalProfile): MatchedCandidate {
 
 export const employerService = {
   searchCandidates: async (criteria: SearchCriteria, config: MatchingConfig = DEFAULT_MATCHING_CONFIG): Promise<MatchedCandidate[]> => {
-    const profiles = await professionalsService.candidates();
+    const profiles = await loadCandidateProfiles();
     const query = criteria.query.trim().toLowerCase();
     return profiles.map(mapProfile).filter((candidate) => {
       if (candidate.availability === "employed") return false;

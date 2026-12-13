@@ -3,7 +3,6 @@
 import { useState, useEffect } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
-import { AccountSettings } from "@/components/account/AccountSettings";
 import { ProfessionalRecordsManager } from "@/components/professionals/ProfessionalRecordsManager";
 import { candidateService, CandidateProfile, AvailabilityStatus } from "@/lib/api/services/candidate";
 import { User, FileText, CheckCircle2, Clock, AlertCircle, Edit3, Briefcase } from "lucide-react";
@@ -204,7 +203,6 @@ export default function CandidateProfilePage() {
           </div>
         </div>
         <ProfessionalRecordsManager qualifications={profile.qualifications ?? []} workExperiences={profile.workExperiences ?? []} />
-        <AccountSettings />
       </div>
     </DashboardLayout>
   );

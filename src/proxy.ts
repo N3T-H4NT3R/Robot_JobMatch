@@ -16,6 +16,21 @@ function isPublicRoute(pathname: string) {
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const sessionCookie = request.cookies.get("rohobot_session")?.value;
+  const authRole = request.cookies.get("rohobot_role")?.value;
+
+  if (pathname === "/" && sessionCookie) {
+    const destination =
+      authRole === "admin"
+        ? "/admin"
+        : authRole === "candidate"
+          ? "/candidate"
+          : authRole === "employer"
+            ? "/employer"
+            : null;
+    if (destination) return NextResponse.redirect(new URL(destination, request.url));
+  }
+
   if (isPublicRoute(pathname)) return NextResponse.next();
 
   // 1. Find if the current path is protected
@@ -23,8 +38,6 @@ export function proxy(request: NextRequest) {
   if (!guard) return NextResponse.next();
 
   // 2. Read the session from secure HttpOnly cookies
-  const sessionCookie = request.cookies.get("rohobot_session")?.value;
-  const authRole = request.cookies.get("rohobot_role")?.value;
   const access = request.cookies.get("rohobot_access")?.value;
 
   // 3. If no session, redirect to login

@@ -1,4 +1,4 @@
-import { backendApiList, backendApiRequest, jsonBody } from "./backend-request";
+import { BackendApiError, backendApiList, backendApiRequest, jsonBody } from "./backend-request";
 
 export interface JobApplication {
   id: number;
@@ -57,7 +57,24 @@ export const recruitmentService = {
   cancel: (id: number | string) => backendApiRequest<{ detail?: string }>(`${root}/applications/${encodeURIComponent(String(id))}/cancel/`, { method: "DELETE" }),
   organizationRejections: async () => backendApiList(await backendApiRequest<CandidateRejection[] | { results?: CandidateRejection[] }>(`${root}/rejections/organization/`)),
   professionalRejections: async () => backendApiList(await backendApiRequest<CandidateRejection[] | { results?: CandidateRejection[] }>(`${root}/rejections/professional/`)),
-  usage: () => backendApiRequest<RecruitmentUsage>(`${root}/usage/`),
-  usageHistory: async () => backendApiList(await backendApiRequest<RecruitmentUsageHistory[] | { results?: RecruitmentUsageHistory[] }>(`${root}/usage/history/`)),
+  usage: async (): Promise<RecruitmentUsage | null> => {
+    try {
+      return await backendApiRequest<RecruitmentUsage>(`${root}/usage/`, { method: "GET" });
+    } catch (error) {
+      if (error instanceof BackendApiError && error.status === 400) return null;
+      throw error;
+    }
+  },
+  usageHistory: async (): Promise<RecruitmentUsageHistory[]> => {
+    try {
+      return backendApiList(await backendApiRequest<RecruitmentUsageHistory[] | { results?: RecruitmentUsageHistory[] }>(
+        `${root}/usage/history/`,
+        { method: "GET" },
+      ));
+    } catch (error) {
+      if (error instanceof BackendApiError && error.status === 400) return [];
+      throw error;
+    }
+  },
   resetProfessionalRejections: (id: number | string) => backendApiRequest<{ message: string; professional_id: number; rejection_count: number; is_active: boolean }>(`${root}/admin/professionals/${encodeURIComponent(String(id))}/reset-rejections/`, { method: "POST" }),
 };

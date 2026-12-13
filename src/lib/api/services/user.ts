@@ -55,7 +55,8 @@ export const userService = {
   register: (input: RegistrationInput) => userRequest<unknown>("register/", "POST", input),
   logout: () => userRequest<unknown>("logout/", "POST"),
   refresh: () => userRequest<unknown>("refresh/", "POST"),
-  changeProfile: (input: { first_name?: string; last_name?: string; phone_number?: string }) =>
+  getProfile: () => userRequest<unknown>("change-profile/", "GET"),
+  changeProfile: (input: { first_name?: string; middle_name?: string; last_name?: string; phone_number?: string }) =>
     userRequest<unknown>("change-profile/", "PUT", input),
   changePassword: (input: { current_password: string; password_1: string; password_2: string }) =>
     userRequest<unknown>("change-password/", "PATCH", input),

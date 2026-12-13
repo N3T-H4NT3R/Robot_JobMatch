@@ -36,16 +36,18 @@ export default function EmployerSearchPage() {
   const [selectedCandidate, setSelectedCandidate] = useState<MatchedCandidate | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+
     const fetchCandidates = async () => {
       setIsLoading(true);
       try {
         // Pass the full criteria object to the service
         const results = await employerService.searchCandidates(criteria);
-        setCandidates(results);
+        if (!cancelled) setCandidates(results);
       } catch (error) {
-        console.error("Search failed", error);
+        if (!cancelled) console.error("Search failed", error);
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
 
@@ -54,7 +56,10 @@ export default function EmployerSearchPage() {
       fetchCandidates();
     }, 400);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [criteria]); // Re-run whenever criteria changes
 
   return (
