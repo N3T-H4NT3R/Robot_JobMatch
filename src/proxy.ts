@@ -8,7 +8,7 @@ const ROUTE_GUARDS = [
   { prefix: "/candidate", requiredRole: "candidate" },
 ];
 
-const PUBLIC_ROUTES = ["/login", "/employer/register", "/verify-email", "/forgot-password", "/reset-password"];
+const PUBLIC_ROUTES = ["/login", "/employer/register", "/user/register", "/verify-email", "/forgot-password", "/reset-password"];
 
 function isPublicRoute(pathname: string) {
   return PUBLIC_ROUTES.includes(pathname) || pathname === "/invite" || pathname.startsWith("/invite/") || pathname === "/reset-password-confirm" || pathname.startsWith("/reset-password-confirm/");
