@@ -28,9 +28,18 @@ export interface WorkExperience {
   updated_at: string;
 }
 
+export interface ProfessionalUserSummary {
+  id?: number;
+  first_name?: string;
+  middle_name?: string;
+  last_name?: string;
+  email_address?: string;
+  phone_number?: string;
+}
+
 export interface ProfessionalProfile {
   id: number;
-  user: number;
+  user: number | ProfessionalUserSummary;
   profile_picture: string;
   date_of_birth: string;
   gender: "male" | "female";
@@ -48,8 +57,17 @@ export interface ProfessionalProfile {
   verification_status: "pending" | "verified" | "rejected";
   consent_to_data_processing: boolean;
   full_name?: string;
+  first_name?: string;
+  last_name?: string;
   qualifications?: Qualification[];
   work_experiences?: WorkExperience[];
+}
+
+export interface ProfessionalProfilePage {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: ProfessionalProfile[];
 }
 
 export interface Skill {
@@ -93,7 +111,22 @@ export const professionalsService = {
   myProfile: () => backendApiRequest<ProfessionalProfile>(`${root}/profile/me/`),
   updateMyProfile: (input: Partial<ProfessionalProfileInput>) => backendApiRequest<ProfessionalProfile>(`${root}/profile/me/`, { method: "PUT", body: fileForm(input) }),
   patchMyProfile: (input: Partial<ProfessionalProfileInput>) => backendApiRequest<ProfessionalProfile>(`${root}/profile/me/`, { method: "PATCH", body: fileForm(input) }),
-  candidates: async () => backendApiList(await backendApiRequest<ProfessionalProfile[] | { results?: ProfessionalProfile[] }>(`${root}/candidate/`)),
+  candidatesPage: async (page = 1, pageSize = 25): Promise<ProfessionalProfilePage> => {
+    const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+    const payload = await backendApiRequest<ProfessionalProfile[] | Partial<ProfessionalProfilePage>>(`${root}/candidate/?${params}`);
+    if (Array.isArray(payload)) {
+      return { count: payload.length, next: null, previous: null, results: payload };
+    }
+    return {
+      count: payload.count ?? payload.results?.length ?? 0,
+      next: payload.next ?? null,
+      previous: payload.previous ?? null,
+      results: payload.results ?? [],
+    };
+  },
+  candidates: async () => {
+    return (await professionalsService.candidatesPage()).results;
+  },
   qualifications: async () => backendApiList(await backendApiRequest<Qualification[] | { results?: Qualification[] }>(`${root}/qualifications/`)),
   createQualification: (input: QualificationInput) => backendApiRequest<Qualification>(`${root}/qualifications/`, { method: "POST", body: fileForm(input) }),
   getQualification: (id: number | string) => backendApiRequest<Qualification>(resource("qualifications", id)),

@@ -10,6 +10,7 @@ const ROUTES: Record<string, RouteConfig> = {
   "register/": { method: "POST" },
   "logout/": { method: "POST", authenticated: true },
   "refresh/": { method: "POST" },
+  "profile/": { method: "GET", authenticated: true },
   "change-profile/": { method: "PUT", authenticated: true },
   "change-password/": { method: "PATCH", authenticated: true },
   "forget-password/": { method: "POST" },

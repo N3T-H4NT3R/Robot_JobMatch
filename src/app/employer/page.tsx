@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Card } from "@/components/ui/Card";
-import { employerService } from "@/lib/api/services/employer";
+import { DEFAULT_SEARCH_CRITERIA, employerService } from "@/lib/api/services/employer";
 import { interviewService } from "@/lib/api/services/interview";
 import { organizationApi, type Organization } from "@/lib/api/services/organization";
 
@@ -29,14 +29,7 @@ export default function EmployerDashboardPage() {
     Promise.all([
       organizationApi.getMine(),
       interviewService.getEmployerInterviews(),
-      employerService.searchCandidates({
-      query: "",
-      category: "",
-      location: "",
-      minExperience: 0,
-      qualification: "",
-      workArrangement: "",
-      }),
+      employerService.searchCandidates(DEFAULT_SEARCH_CRITERIA),
     ])
       .then(([currentOrganization, interviewRows, candidates]) => {
         if (!active) return;

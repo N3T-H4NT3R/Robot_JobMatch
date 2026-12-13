@@ -59,7 +59,7 @@ export default function AdminVerificationsPage() {
       const result = await professionalsService.verifyProfile(candidate.id, status);
       setCandidates((rows) => rows.map((row) => row.id === candidate.id ? { ...row, verification_status: status } : row));
       setSelectedCandidate((current) => current?.id === candidate.id ? { ...current, ...result.data, verification_status: status } : current);
-      setSuccessMessage(`${candidate.full_name ?? "Candidate"} ${status === "verified" ? "approved" : "rejected"}.`);
+      setSuccessMessage(`${candidateName(candidate)} ${status === "verified" ? "approved" : "rejected"}.`);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : `Could not ${status === "verified" ? "approve" : "reject"} this candidate.`);
     } finally {
@@ -89,7 +89,7 @@ export default function AdminVerificationsPage() {
                 <thead className="border-b border-slate-200 bg-slate-50 text-slate-500"><tr><th className="px-5 py-3 font-medium">Candidate</th><th className="px-5 py-3 font-medium">Category</th><th className="px-5 py-3 font-medium">Location</th><th className="px-5 py-3 font-medium">Status</th><th className="px-5 py-3 text-right font-medium">Details</th></tr></thead>
                 <tbody className="divide-y divide-slate-100">
                   {candidates.map((candidate) => <tr key={candidate.id} className={selectedCandidate?.id === candidate.id ? "bg-primary-50/50" : "hover:bg-slate-50/70"}>
-                    <td className="px-5 py-4 font-medium text-slate-900">{candidate.full_name?.trim() || "Candidate name unavailable"}</td>
+                    <td className="px-5 py-4 font-medium text-slate-900">{candidateName(candidate)}</td>
                     <td className="px-5 py-4 capitalize text-slate-600">{candidate.professional_category.replaceAll("_", " ")}</td>
                     <td className="px-5 py-4 text-slate-600">{candidate.current_location || "—"}</td>
                     <td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize ${candidate.verification_status === "verified" ? "bg-emerald-50 text-emerald-700" : candidate.verification_status === "rejected" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700"}`}>{candidate.verification_status}</span></td>
@@ -103,12 +103,12 @@ export default function AdminVerificationsPage() {
 
         {selectedCandidate && <section aria-labelledby="candidate-details-heading" className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <header className="flex flex-wrap items-start justify-between gap-3">
-            <div><h2 id="candidate-details-heading" className="text-xl font-semibold text-slate-900">{selectedCandidate.full_name?.trim() || "Candidate name unavailable"}</h2><p className="mt-1 text-sm capitalize text-slate-600">{selectedCandidate.professional_category.replaceAll("_", " ")} · <span className="capitalize">{selectedCandidate.verification_status}</span></p></div>
+            <div><h2 id="candidate-details-heading" className="text-xl font-semibold text-slate-900">{candidateName(selectedCandidate)}</h2><p className="mt-1 text-sm capitalize text-slate-600">{selectedCandidate.professional_category.replaceAll("_", " ")} · <span className="capitalize">{selectedCandidate.verification_status}</span></p></div>
             <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedCandidate(null)}>Close details</Button>
           </header>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Detail label="Candidate ID" value={String(selectedCandidate.id)} />
+            <Detail label="Candidate name" value={candidateName(selectedCandidate)} />
             <Detail label="Gender" value={selectedCandidate.gender} />
             <Detail label="Date of birth" value={selectedCandidate.date_of_birth} />
             <Detail label="Current location" value={selectedCandidate.current_location} />
@@ -139,4 +139,12 @@ export default function AdminVerificationsPage() {
 
 function Detail({ label, value }: { label: string; value: string }) {
   return <div><p className="text-xs font-medium text-slate-500">{label}</p><p className="mt-1 text-sm capitalize text-slate-800">{value || "—"}</p></div>;
+}
+
+function candidateName(candidate: ProfessionalProfile) {
+  const user = typeof candidate.user === "object" ? candidate.user : undefined;
+  const firstAndLast = [user?.first_name ?? candidate.first_name, user?.last_name ?? candidate.last_name]
+    .filter((part): part is string => Boolean(part?.trim()))
+    .join(" ");
+  return firstAndLast || candidate.full_name?.trim() || "Candidate name unavailable";
 }

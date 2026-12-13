@@ -92,7 +92,9 @@ async function toViewProfile(profile: ProfessionalProfile): Promise<CandidatePro
   const availability: AvailabilityStatus = profile.availability_status;
   return {
     id: String(profile.id),
-    fullName: account?.account?.name ?? `Professional #${profile.user}`,
+    fullName: account?.account?.name ?? (typeof profile.user === "object"
+      ? [profile.user.first_name, profile.user.middle_name, profile.user.last_name].filter(Boolean).join(" ") || `Professional #${profile.id}`
+      : `Professional #${profile.user}`),
     phone: account?.account?.phone ?? "",
     email: account?.account?.email,
     professionalCategory: profile.professional_category,

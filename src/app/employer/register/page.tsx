@@ -43,6 +43,11 @@ export default function EmployerRegistrationPage() {
         password2: confirmPassword,
       });
 
+      try {
+        window.sessionStorage.setItem("rohobot:verify-phone", organizationPhone.trim());
+      } catch {
+        // The verification form still allows manual phone entry if storage is unavailable.
+      }
       router.push(`/verify-email?role=employer&email=${encodeURIComponent(organizationEmail.trim().toLowerCase())}`);
     } catch (error) {
       console.error("Employer registration failed.", error);

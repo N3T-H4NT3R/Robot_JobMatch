@@ -9,7 +9,7 @@ export default function CandidateAccountSettingsPage() {
           <h1 className="text-2xl font-bold text-slate-900">Account settings</h1>
           <p className="mt-1 text-sm text-slate-600">Manage your basic account information and password.</p>
         </header>
-        <AccountSettings role="candidate" />
+        <AccountSettings />
       </div>
     </DashboardLayout>
   );

@@ -1,18 +1,28 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import useSWRInfinite from "swr/infinite";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { FilterPanel } from "@/components/employer/FilterPanel";
 import { CandidateCard } from "@/components/employer/CandidateCard";
 import { Search, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { employerService, MatchedCandidate, SearchCriteria } from "@/lib/api/services/employer";
+import { employerService, MatchedCandidate, SearchCriteria, DEFAULT_SEARCH_CRITERIA } from "@/lib/api/services/employer";
+import { professionalsService, type ProfessionalProfilePage } from "@/lib/api/services/professionals";
 import { InterviewRequestModal } from "@/components/employer/InterviewRequestModal";
 
 export default function EmployerSearchPage() {
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [candidates, setCandidates] = useState<MatchedCandidate[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [candidateCount, setCandidateCount] = useState(0);
+  const pageSize = 25;
+  const { data: candidatePages, error: candidateError, isLoading, isValidating, size, setSize } = useSWRInfinite<ProfessionalProfilePage>(
+    (pageIndex, previousPage) => previousPage && !previousPage.next
+      ? null
+      : `candidate-search-page-${pageIndex + 1}`,
+    (key: string) => professionalsService.candidatesPage(Number(key.split("-").at(-1)), pageSize),
+    { dedupingInterval: 60_000, focusThrottleInterval: 60_000, keepPreviousData: true },
+  );
 
     const handleToggleSave = async (id: string) => {
     await employerService.toggleSaveCandidate(id);
@@ -23,44 +33,18 @@ export default function EmployerSearchPage() {
   };
   
   // Centralized Search Criteria State
-  const [criteria, setCriteria] = useState<SearchCriteria>({
-    query: "",
-    category: "",
-    qualification: "",
-    location: "",
-    minExperience: 0,
-    workArrangement: "",
-  });
+  const [criteria, setCriteria] = useState<SearchCriteria>(DEFAULT_SEARCH_CRITERIA);
 
   // Interview Modal State
   const [selectedCandidate, setSelectedCandidate] = useState<MatchedCandidate | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
+    const profiles = candidatePages?.flatMap((page) => page.results) ?? [];
+    setCandidateCount(candidatePages?.[0]?.count ?? 0);
+    void employerService.searchCandidates(criteria, profiles).then(setCandidates);
+  }, [candidatePages, criteria]);
 
-    const fetchCandidates = async () => {
-      setIsLoading(true);
-      try {
-        // Pass the full criteria object to the service
-        const results = await employerService.searchCandidates(criteria);
-        if (!cancelled) setCandidates(results);
-      } catch (error) {
-        if (!cancelled) console.error("Search failed", error);
-      } finally {
-        if (!cancelled) setIsLoading(false);
-      }
-    };
-
-    // Debounce the API call to prevent spamming on every keystroke
-    const timer = setTimeout(() => {
-      fetchCandidates();
-    }, 400);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [criteria]); // Re-run whenever criteria changes
+  const hasMoreCandidates = Boolean(candidatePages?.at(-1)?.next);
 
   return (
     <DashboardLayout role="employer">
@@ -111,8 +95,8 @@ export default function EmployerSearchPage() {
           {/* Results Header */}
           <div className="flex justify-between items-center mb-4">
             <p className="text-sm text-slate-500">
-              {isLoading ? "Calculating matches..." : (
-                <>Found <span className="font-semibold text-slate-900">{candidates.length}</span> matching candidates</>
+              {isLoading ? "Loading candidates..." : (
+                <>Found <span className="font-semibold text-slate-900">{candidates.length}</span> matches in {candidatePages?.flatMap((page) => page.results).length ?? 0} loaded of {candidateCount} candidates</>
               )}
             </p>
             <div className="text-xs text-slate-400 flex items-center gap-1">
@@ -120,6 +104,12 @@ export default function EmployerSearchPage() {
               Verified profiles only
             </div>
           </div>
+
+          {candidateError && (
+            <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+              Could not load candidates. Please try again.
+            </p>
+          )}
 
           {/* Loading Skeletons */}
           {isLoading ? (
@@ -163,9 +153,16 @@ export default function EmployerSearchPage() {
                   <Button 
                     variant="outline" 
                     className="mt-4"
-                    onClick={() => setCriteria({ query: "", category: "", qualification: "", location: "", minExperience: 0, workArrangement: "" })}
+                    onClick={() => setCriteria(DEFAULT_SEARCH_CRITERIA)}
                   >
                     Clear Filters
+                  </Button>
+                </div>
+              )}
+              {hasMoreCandidates && (
+                <div className="mt-6 flex justify-center">
+                  <Button variant="outline" disabled={isValidating} onClick={() => void setSize(size + 1)}>
+                    {isValidating ? "Loading…" : "Load more candidates"}
                   </Button>
                 </div>
               )}

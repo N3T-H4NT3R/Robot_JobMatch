@@ -51,12 +51,23 @@ export type RegistrationInput = {
   invitation_link?: string;
 };
 
+export type ChangeProfileInput = {
+  first_name: string;
+  middle_name?: string;
+  last_name: string;
+  phone_number: string;
+};
+
+export type ResendVerificationEmailInput = {
+  email_address: string;
+};
+
 export const userService = {
   register: (input: RegistrationInput) => userRequest<unknown>("register/", "POST", input),
   logout: () => userRequest<unknown>("logout/", "POST"),
   refresh: () => userRequest<unknown>("refresh/", "POST"),
-  getProfile: () => userRequest<unknown>("change-profile/", "GET"),
-  changeProfile: (input: { first_name?: string; middle_name?: string; last_name?: string; phone_number?: string }) =>
+  getProfile: () => userRequest<unknown>("profile/", "GET"),
+  changeProfile: (input: ChangeProfileInput) =>
     userRequest<unknown>("change-profile/", "PUT", input),
   changePassword: (input: { current_password: string; password_1: string; password_2: string }) =>
     userRequest<unknown>("change-password/", "PATCH", input),
@@ -67,5 +78,11 @@ export const userService = {
   confirmPasswordReset: (uidb64: string, token: string) =>
     userRequest<unknown>(`reset-password-confirm/${encodeURIComponent(uidb64)}/${encodeURIComponent(token)}/`, "GET"),
   verifyEmail: (phone: string, code: string) => userRequest<unknown>("verify-email/", "POST", { phone, code }),
-  resendOtp: (email_address: string) => userRequest<unknown>("resend-otp/", "POST", { email_address }),
+  resendVerificationEmail: (input: ResendVerificationEmailInput) => {
+    const emailAddress = input.email_address;
+    return userRequest<unknown>("resend-otp/", "POST", {
+      email_address: emailAddress,
+      email: emailAddress,
+    });
+  },
 };

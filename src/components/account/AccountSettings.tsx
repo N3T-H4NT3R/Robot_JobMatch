@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { FieldErrors, FormErrors } from "@/components/forms/ApiErrors";
 import { normalizeApiErrors, type NormalizedApiErrors } from "@/lib/api/errors";
 import { userService, UserApiError } from "@/lib/api/services/user";
-import { getAccountImage, updateAccountImage, type AccountImageRole } from "@/lib/api/services/account-image";
 
 const EMPTY_ERRORS: NormalizedApiErrors = { fieldErrors: {}, formErrors: [] };
 type BasicProfile = {
@@ -18,22 +17,25 @@ type BasicProfile = {
 
 function basicProfileFrom(payload: unknown): BasicProfile {
   if (!payload || typeof payload !== "object") return {};
-  const value = payload as { data?: unknown; account?: unknown };
-  const source = value.data && typeof value.data === "object"
-    ? value.data
-    : value.account && typeof value.account === "object"
-      ? value.account
-      : payload;
-  return source as BasicProfile;
+  const value = payload as Record<string, unknown>;
+  const hasProfileFields = ["first_name", "middle_name", "last_name", "email_address", "phone_number"]
+    .some((field) => field in value);
+  if (hasProfileFields) return value as BasicProfile;
+
+  // The user API has returned profile fields under different wrappers over time.
+  for (const key of ["data", "account", "profile", "user", "details"]) {
+    const nested = value[key];
+    if (nested && typeof nested === "object") {
+      const profile = basicProfileFrom(nested);
+      if (Object.keys(profile).length) return profile;
+    }
+  }
+  return {};
 }
 
-export function AccountSettings({ role }: { role: AccountImageRole }) {
+export function AccountSettings() {
   const [profile, setProfile] = useState({ first_name: "", middle_name: "", last_name: "", phone_number: "" });
   const [email, setEmail] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState("");
-  const imagePreviewRef = useRef("");
   const [view, setView] = useState<"profile" | "password">("profile");
   const [password, setPassword] = useState({ current_password: "", password_1: "", password_2: "" });
   const [profileErrors, setProfileErrors] = useState(EMPTY_ERRORS);
@@ -47,10 +49,9 @@ export function AccountSettings({ role }: { role: AccountImageRole }) {
     let active = true;
     const loadProfile = async () => {
       try {
-        const [profilePayload, accountResponse, accountImage] = await Promise.all([
+        const [profilePayload, accountResponse] = await Promise.all([
           userService.getProfile().catch(() => null),
           fetch("/api/auth/me", { cache: "no-store" }),
-          getAccountImage(role).catch(() => ""),
         ]);
         if (!accountResponse.ok) throw new Error("Could not load account profile.");
         const { account } = (await accountResponse.json()) as {
@@ -67,7 +68,6 @@ export function AccountSettings({ role }: { role: AccountImageRole }) {
           phone_number: basicProfile.phone_number ?? account.phone ?? "",
         });
         setEmail(basicProfile.email_address ?? account.email ?? "");
-        setImageUrl(accountImage);
       } catch (error: unknown) {
         if (active) setProfileNotice(error instanceof Error ? error.message : "Could not load account profile.");
       }
@@ -75,12 +75,6 @@ export function AccountSettings({ role }: { role: AccountImageRole }) {
 
     void loadProfile();
     return () => { active = false; };
-  }, [role]);
-
-  useEffect(() => {
-    return () => {
-      if (imagePreviewRef.current) URL.revokeObjectURL(imagePreviewRef.current);
-    };
   }, []);
 
   const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
@@ -89,44 +83,28 @@ export function AccountSettings({ role }: { role: AccountImageRole }) {
     setProfileErrors(EMPTY_ERRORS);
     setProfileNotice("");
     try {
-      const result = await userService.changeProfile(profile);
-      setProfile((current) => ({ ...current, ...((result as { data?: Partial<typeof current> } | null)?.data ?? {}) }));
-      if (imageFile) {
-        const savedImageUrl = await updateAccountImage(role, imageFile);
-        setImageUrl(savedImageUrl);
-        setImageFile(null);
-        if (imagePreviewRef.current) {
-          URL.revokeObjectURL(imagePreviewRef.current);
-          imagePreviewRef.current = "";
-        }
-        setImagePreview("");
-        window.dispatchEvent(new CustomEvent("rohobot:profile-updated", { detail: { ...profile, imageUrl: savedImageUrl } }));
-      } else {
-        window.dispatchEvent(new CustomEvent("rohobot:profile-updated", { detail: profile }));
-      }
+      const submittedProfile = {
+        first_name: profile.first_name.trim(),
+        middle_name: profile.middle_name.trim(),
+        last_name: profile.last_name.trim(),
+        phone_number: profile.phone_number.trim(),
+      };
+      const result = await userService.changeProfile(submittedProfile);
+      const savedProfile = basicProfileFrom(result);
+      const updatedProfile = {
+        first_name: savedProfile.first_name ?? submittedProfile.first_name,
+        middle_name: savedProfile.middle_name ?? submittedProfile.middle_name,
+        last_name: savedProfile.last_name ?? submittedProfile.last_name,
+        phone_number: savedProfile.phone_number ?? submittedProfile.phone_number,
+      };
+      setProfile(updatedProfile);
+      window.dispatchEvent(new CustomEvent("rohobot:profile-updated", { detail: updatedProfile }));
       setProfileNotice("Account profile updated.");
     } catch (error) {
       setProfileErrors(error instanceof UserApiError ? error.errors : normalizeApiErrors({ non_field_errors: [error instanceof Error ? error.message : "Could not update profile."] }));
     } finally {
       setProfileBusy(false);
     }
-  };
-
-  const selectImage = (file?: File) => {
-    if (!file) return;
-    if (!["image/jpeg", "image/png"].includes(file.type)) {
-      setProfileNotice("Choose a JPG or PNG image.");
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      setProfileNotice("The image must be 10 MB or smaller.");
-      return;
-    }
-    setProfileNotice("");
-    if (imagePreviewRef.current) URL.revokeObjectURL(imagePreviewRef.current);
-    imagePreviewRef.current = URL.createObjectURL(file);
-    setImagePreview(imagePreviewRef.current);
-    setImageFile(file);
   };
 
   const changePassword = async (event: FormEvent<HTMLFormElement>) => {
@@ -154,26 +132,6 @@ export function AccountSettings({ role }: { role: AccountImageRole }) {
       {view === "profile" ? (
       <form onSubmit={saveProfile} className="space-y-4">
         <h3 className="font-semibold text-slate-800">Basic account profile</h3>
-        <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-          <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-slate-100">
-            {(imagePreview || imageUrl) ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={imagePreview || imageUrl} alt="" className="h-full w-full object-cover" />
-            ) : (
-              <span className="text-xl font-bold text-slate-500">{profile.first_name.charAt(0).toUpperCase() || "U"}</span>
-            )}
-          </div>
-          <label className="block text-sm font-medium text-slate-700">
-            {role === "candidate" ? "Profile picture" : "Organization logo"}
-            <input
-              type="file"
-              accept="image/jpeg,image/png"
-              onChange={(event) => selectImage(event.target.files?.[0])}
-              className="mt-1.5 block w-full rounded-xl border border-slate-300 p-2"
-            />
-            <span className="mt-1 block text-xs text-slate-500">JPG or PNG, up to 10 MB.</span>
-          </label>
-        </div>
         <div className="grid gap-4 sm:grid-cols-2">
           {(["first_name", "middle_name", "last_name", "phone_number"] as const).map((field) => (
             <label key={field} className="block text-sm font-medium text-slate-700">

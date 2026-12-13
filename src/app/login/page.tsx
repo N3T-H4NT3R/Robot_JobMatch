@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff, HeartPulse, KeyRound, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -33,6 +33,13 @@ function LoginForm() {
   const [fieldErrors, setFieldErrors] = useState<NormalizedApiErrors>(EMPTY_ERRORS);
   const [email, setEmail] = useState(searchParams.get("email") ?? "");
   const [password, setPassword] = useState("");
+  useEffect(() => {
+    // Credentials in query strings leak through browser history and server logs.
+    if (!searchParams.has("password")) return;
+    const safeUrl = new URL(window.location.href);
+    safeUrl.searchParams.delete("password");
+    window.history.replaceState(window.history.state, "", safeUrl);
+  }, [searchParams]);
   const verifiedNotice = searchParams.get("verified") === "1"
     ? "Your email is verified. Sign in with the email and password you registered with."
     : "";

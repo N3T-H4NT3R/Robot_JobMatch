@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { CandidateCard } from "@/components/employer/CandidateCard";
-import { employerService, MatchedCandidate } from "@/lib/api/services/employer";
+import { DEFAULT_SEARCH_CRITERIA, employerService, MatchedCandidate } from "@/lib/api/services/employer";
 import { Bookmark } from "lucide-react";
 
 export default function SavedCandidatesPage() {
@@ -13,14 +13,7 @@ export default function SavedCandidatesPage() {
   useEffect(() => {
     const fetchSaved = async () => {
       // Search with empty criteria to get all verified candidates, then filter by saved
-      const all = await employerService.searchCandidates({
-        query: "",
-        category: "",
-        qualification: "",
-        location: "",
-        minExperience: 0,
-        workArrangement: "",
-      });
+      const all = await employerService.searchCandidates(DEFAULT_SEARCH_CRITERIA);
       setSavedCandidates(all.filter(c => c.isSaved));
       setIsLoading(false);
     };

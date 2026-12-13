@@ -29,28 +29,76 @@ export function VerifyEmailClient({
   const [isVerifying, setIsVerifying] = useState(false);
   const [isVerified, setIsVerified] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  const [cooldownReady, setCooldownReady] = useState(false);
   const [fieldErrors, setFieldErrors] = useState(EMPTY_ERRORS);
+  const cooldownStorageKey = `rohobot:verification-email-resend:${email.trim().toLowerCase()}`;
 
   useEffect(() => {
-    if (cooldown <= 0) return;
+    if (initialPhone) return;
+    try {
+      const registeredPhone = window.sessionStorage.getItem("rohobot:verify-phone");
+      if (registeredPhone) {
+        setPhone(registeredPhone);
+        window.sessionStorage.removeItem("rohobot:verify-phone");
+      }
+    } catch {
+      // The phone can still be entered manually if browser storage is unavailable.
+    }
+  }, [initialPhone]);
+
+  useEffect(() => {
+    let remaining = 0;
+    try {
+      const expiresAt = Number(window.localStorage.getItem(cooldownStorageKey));
+      remaining = Number.isFinite(expiresAt) ? Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000)) : 0;
+      if (remaining === 0) window.localStorage.removeItem(cooldownStorageKey);
+    } catch {
+      // Resending still works if browser storage is unavailable.
+    }
+    setCooldown(remaining);
+    setCooldownReady(true);
+  }, [cooldownStorageKey]);
+
+  useEffect(() => {
+    if (!cooldownReady || cooldown <= 0) return;
     const timer = window.setTimeout(() => setCooldown((value) => Math.max(0, value - 1)), 1000);
     return () => window.clearTimeout(timer);
-  }, [cooldown]);
+  }, [cooldown, cooldownReady]);
+
+  const startCooldown = (seconds: number) => {
+    setCooldown(seconds);
+    try {
+      window.localStorage.setItem(cooldownStorageKey, String(Date.now() + seconds * 1000));
+    } catch {
+      // Keep the in-page cooldown even if browser storage is unavailable.
+    }
+  };
+
+  const clearCooldown = () => {
+    setCooldown(0);
+    try {
+      window.localStorage.removeItem(cooldownStorageKey);
+    } catch {
+      // The in-page cooldown can still be cleared without browser storage.
+    }
+  };
 
   const requestOtp = async () => {
     if (isRequesting || cooldown > 0) return;
     setIsRequesting(true);
+    startCooldown(60);
     setNotice("");
     setErrorMessage("");
     try {
-      await userService.resendOtp(email);
-      setCooldown(60);
-      setNotice("The server accepted the request, but its current implementation does not generate or deliver an OTP. Verification cannot complete until that backend behavior is fixed.");
+      await userService.resendVerificationEmail({ email_address: email.trim() });
+      setCode("");
+      setNotice(`A new verification email has been sent to ${email}. Use its latest code; previous codes are no longer valid.`);
     } catch (error) {
       console.error("Could not request verification OTP.", error);
       setErrorMessage(error instanceof Error ? error.message : "Could not create an OTP.");
       const retry = error instanceof UserApiError ? error.retryAfterSeconds : undefined;
-      if (error instanceof UserApiError && error.status === 429) setCooldown(retry ?? 60);
+      if (error instanceof UserApiError && error.status === 429) startCooldown(retry ?? 60);
+      else if (error instanceof UserApiError && error.status >= 400 && error.status < 500) clearCooldown();
       setFieldErrors(error instanceof UserApiError ? error.errors : normalizeApiErrors({ non_field_errors: [error instanceof Error ? error.message : "Could not create an OTP."] }));
     } finally {
       setIsRequesting(false);
@@ -69,9 +117,12 @@ export function VerifyEmailClient({
       setNotice("Email verified.");
       router.replace(`/login?role=${role}&verified=1&email=${encodeURIComponent(email)}`);
     } catch (error) {
-      console.error("Could not verify account email.", error);
-      setErrorMessage(error instanceof Error ? error.message : "OTP verification failed.");
-      setFieldErrors(error instanceof UserApiError ? error.errors : normalizeApiErrors({ non_field_errors: [error instanceof Error ? error.message : "OTP verification failed."] }));
+      if (!(error instanceof UserApiError)) console.error("Could not verify account email.", error);
+      const invalidOtp = error instanceof UserApiError && error.message === "Invalid OTP.";
+      setErrorMessage(invalidOtp
+        ? "The code or phone number did not match. Use the latest code from your email and the registered phone number."
+        : error instanceof Error ? error.message : "OTP verification failed.");
+      setFieldErrors(invalidOtp ? EMPTY_ERRORS : error instanceof UserApiError ? error.errors : normalizeApiErrors({ non_field_errors: [error instanceof Error ? error.message : "OTP verification failed."] }));
     } finally {
       setIsVerifying(false);
     }
@@ -94,19 +145,16 @@ export function VerifyEmailClient({
           <p className="text-sm font-semibold uppercase tracking-wide text-primary-700">{role} email verification</p>
           <h1 className="mt-2 text-2xl font-bold text-slate-900">Verify your email address</h1>
           <p className="mt-3 text-sm text-slate-600">Email to verify: <strong>{email || "Not provided"}</strong></p>
-          <div role="note" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            The backend currently does not create or deliver verification OTPs during registration or resend. You can submit a code if you already received one, but a new code cannot be obtained until the backend is updated.
-          </div>
           {!isVerified ? (
             <>
-              <Button type="button" className="mt-5 w-full" isLoading={isRequesting} disabled={isRequesting || cooldown > 0 || !email} onClick={requestOtp}>
-                {cooldown > 0 ? `Try again in ${cooldown}s` : "Request verification code"}
+              <Button type="button" className="mt-5 w-full" isLoading={isRequesting} disabled={isRequesting || !cooldownReady || cooldown > 0 || !email} onClick={requestOtp}>
+                {cooldown > 0 ? `Resend available in ${cooldown}s` : "Resend email"}
               </Button>
               <FormErrors errors={fieldErrors} />
               <form onSubmit={verifyOtp} className="mt-5 space-y-4">
                 <label className="block text-sm font-medium text-slate-700">
                   Registered phone number
-                  <input required type="tel" maxLength={10} value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5" />
+                  <input required type="tel" inputMode="numeric" pattern="[0-9]{10}" maxLength={10} value={phone} onChange={(event) => setPhone(event.target.value.replace(/\D/g, "").slice(0, 10))} className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5" />
                   <FieldErrors errors={fieldErrors} field="phone" />
                 </label>
                 <label className="block text-sm font-medium text-slate-700">

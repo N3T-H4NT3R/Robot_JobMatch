@@ -1,6 +1,6 @@
 import { Search, Filter, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { SearchCriteria } from "@/lib/api/services/employer";
+import { DEFAULT_SEARCH_CRITERIA, SearchCriteria } from "@/lib/api/services/employer";
 
 interface FilterPanelProps {
   criteria: SearchCriteria;
@@ -31,6 +31,47 @@ export function FilterPanel({ criteria, onChange }: FilterPanelProps) {
           </div>
         </div>
 
+        <div>
+          <label className="mb-2 block text-sm font-medium text-slate-700" htmlFor="candidate-min-age">Age range</label>
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              id="candidate-min-age"
+              type="number"
+              min="18"
+              max="100"
+              value={criteria.minAge}
+              onChange={(e) => onChange({ ...criteria, minAge: e.target.value === "" ? "" : Number(e.target.value) })}
+              placeholder="Min age"
+              aria-label="Minimum candidate age"
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+            />
+            <input
+              type="number"
+              min="18"
+              max="100"
+              value={criteria.maxAge}
+              onChange={(e) => onChange({ ...criteria, maxAge: e.target.value === "" ? "" : Number(e.target.value) })}
+              placeholder="Max age"
+              aria-label="Maximum candidate age"
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-2 block text-sm font-medium text-slate-700" htmlFor="candidate-gender">Gender</label>
+          <select
+            id="candidate-gender"
+            value={criteria.gender}
+            onChange={(e) => onChange({ ...criteria, gender: e.target.value as SearchCriteria["gender"] })}
+            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+          >
+            <option value="">Any gender</option>
+            <option value="female">Female</option>
+            <option value="male">Male</option>
+          </select>
+        </div>
+
         {/* Professional Category */}
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-2">Category</label>
@@ -49,6 +90,18 @@ export function FilterPanel({ criteria, onChange }: FilterPanelProps) {
             </select>
             <ChevronDown className="w-4 h-4 absolute right-3 top-3 text-slate-400 pointer-events-none" />
           </div>
+        </div>
+
+        <div>
+          <label className="mb-2 block text-sm font-medium text-slate-700" htmlFor="candidate-address">Address</label>
+          <input
+            id="candidate-address"
+            type="search"
+            value={criteria.address}
+            onChange={(e) => onChange({ ...criteria, address: e.target.value })}
+            placeholder="Search address or area..."
+            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+          />
         </div>
 
         <div>
@@ -118,7 +171,7 @@ export function FilterPanel({ criteria, onChange }: FilterPanelProps) {
         <Button 
           variant="ghost" 
           className="w-full text-slate-500"
-          onClick={() => onChange({ query: "", category: "", qualification: "", location: "", minExperience: 0, workArrangement: "" })}
+          onClick={() => onChange(DEFAULT_SEARCH_CRITERIA)}
         >
           Clear All Filters
         </Button>

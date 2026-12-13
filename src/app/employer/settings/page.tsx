@@ -9,7 +9,7 @@ export default function EmployerAccountSettingsPage() {
           <h1 className="text-2xl font-bold text-slate-900">Account settings</h1>
           <p className="mt-1 text-sm text-slate-600">Manage your account profile and password.</p>
         </header>
-        <AccountSettings role="employer" />
+        <AccountSettings />
       </div>
     </DashboardLayout>
   );

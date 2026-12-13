@@ -7,9 +7,17 @@ export interface SearchCriteria {
   category: string;
   qualification: string;
   location: string;
+  address: string;
+  gender: "male" | "female" | "";
+  minAge: number | "";
+  maxAge: number | "";
   minExperience: number;
   workArrangement: WorkArrangement | "";
 }
+export const DEFAULT_SEARCH_CRITERIA: SearchCriteria = {
+  query: "", category: "", qualification: "", location: "", address: "",
+  gender: "", minAge: "", maxAge: "", minExperience: 0, workArrangement: "",
+};
 export interface MatchReason { label: string; type: "positive" | "neutral"; }
 export interface MatchedCandidate {
   id: string;
@@ -18,6 +26,8 @@ export interface MatchedCandidate {
   role: string;
   qualification: string;
   experienceYears: number;
+  age: number | null;
+  gender: "male" | "female" | null;
   location: string;
   professionalSummary: string;
   skills: string[];
@@ -61,11 +71,16 @@ function mapProfile(profile: ProfessionalProfile): MatchedCandidate {
   const qualification = qualifications.find((item) => item.qualification_type === "education")?.qualification_level
     ?? qualifications.find((item) => item.qualification_type === "education")?.title ?? "Not listed";
   const category = profile.professional_category === "nurse" ? "Registered Nurse" : profile.professional_category === "midwife" ? "Midwife" : profile.professional_category === "caregiver" ? "Caregiver" : "Healthcare Professional";
-  const name = typeof profile.full_name === "string" ? profile.full_name : `Professional #${profile.id}`;
+  const user = typeof profile.user === "object" ? profile.user : undefined;
+  const name = profile.full_name?.trim() || [user?.first_name ?? profile.first_name, user?.last_name ?? profile.last_name]
+    .filter((part): part is string => typeof part === "string" && Boolean(part.trim()))
+    .join(" ") || `Professional #${profile.id}`;
+  const age = calculateAge(profile.date_of_birth);
   const availability: AvailabilityStatus = profile.availability_status;
   const workArrangement: WorkArrangement = profile.employment_preference === "part_time" ? "Part-time" : profile.employment_preference === "contract" ? "Contract" : profile.employment_preference === "temporary" ? "Shift Work" : "Full-time";
   return {
-    id: String(profile.id), userId: profile.user, name, role: category, qualification,
+    id: String(profile.id), userId: typeof profile.user === "number" ? profile.user : profile.user.id ?? 0, name, role: category, qualification,
+    age, gender: profile.gender ?? null,
     experienceYears: experience.length, location: profile.current_location,
     professionalSummary: profile.professional_summary, skills: profile.skills,
     availability, workArrangement, isVerified: profile.verification_status === "verified",
@@ -74,18 +89,32 @@ function mapProfile(profile: ProfessionalProfile): MatchedCandidate {
   };
 }
 
+function calculateAge(dateOfBirth: string | undefined): number | null {
+  if (!dateOfBirth) return null;
+  const birthDate = new Date(`${dateOfBirth}T00:00:00`);
+  if (Number.isNaN(birthDate.getTime())) return null;
+  const today = new Date();
+  let age = today.getFullYear() - birthDate.getFullYear();
+  if (today.getMonth() < birthDate.getMonth() || (today.getMonth() === birthDate.getMonth() && today.getDate() < birthDate.getDate())) age--;
+  return age >= 0 ? age : null;
+}
+
 export const employerService = {
-  searchCandidates: async (criteria: SearchCriteria, config: MatchingConfig = DEFAULT_MATCHING_CONFIG): Promise<MatchedCandidate[]> => {
-    const profiles = await loadCandidateProfiles();
+  searchCandidates: async (criteria: SearchCriteria, profiles?: ProfessionalProfile[], config: MatchingConfig = DEFAULT_MATCHING_CONFIG): Promise<MatchedCandidate[]> => {
+    const candidateProfiles = profiles ?? await loadCandidateProfiles();
     const query = criteria.query.trim().toLowerCase();
-    return profiles.map(mapProfile).filter((candidate) => {
+    return candidateProfiles.map(mapProfile).filter((candidate) => {
       if (candidate.availability === "employed") return false;
       if (criteria.category && normalize(candidate.role) !== normalize(criteria.category)) return false;
       if (criteria.qualification && !normalize(candidate.qualification).includes(normalize(criteria.qualification))) return false;
       if (criteria.location && normalize(candidate.location) !== normalize(criteria.location)) return false;
+      if (criteria.address && !normalize(candidate.location).includes(normalize(criteria.address))) return false;
+      if (criteria.gender && candidate.gender !== criteria.gender) return false;
+      if (criteria.minAge !== "" && (candidate.age === null || candidate.age < criteria.minAge)) return false;
+      if (criteria.maxAge !== "" && (candidate.age === null || candidate.age > criteria.maxAge)) return false;
       if (candidate.experienceYears < criteria.minExperience) return false;
       if (criteria.workArrangement && candidate.workArrangement !== criteria.workArrangement) return false;
-      return !query || [candidate.name, candidate.role, candidate.qualification, candidate.professionalSummary, ...candidate.skills].some((item) => item.toLowerCase().includes(query));
+      return !query || [candidate.name, candidate.role, candidate.qualification, candidate.professionalSummary, candidate.location, ...candidate.skills].some((item) => normalize(item).includes(normalize(query)));
     }).map((candidate) => {
       let score = 50 + candidate.experienceYears * config.minExperienceWeight;
       const reasons: MatchReason[] = [];

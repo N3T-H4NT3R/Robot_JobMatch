@@ -75,6 +75,15 @@ export function DashboardLayout({ children, role }: DashboardLayoutProps) {
   }, [role]);
 
   useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [isMobileMenuOpen]);
+
+  useEffect(() => {
     if (!isSessionVerified || role === "admin") return;
     let active = true;
     void getAccountImage(role as AccountImageRole)
@@ -137,8 +146,8 @@ export function DashboardLayout({ children, role }: DashboardLayoutProps) {
     .slice(0, 2)
     .map((part) => part.charAt(0).toUpperCase())
     .join("") || "RH";
-  const accountHref = role === "candidate" ? "/candidate/settings" : role === "employer" ? "/employer/settings" : "/admin";
-  const accountDestination = role === "admin" ? "Admin dashboard" : "Account settings";
+  const accountHref = role === "candidate" ? "/candidate/settings" : role === "employer" ? "/employer/settings" : "/admin/settings";
+  const accountDestination = "Account settings";
 
   if (!isSessionVerified) {
     return <main className="flex min-h-screen items-center justify-center bg-[var(--color-background)]"><p role="status" className="text-sm text-slate-600">Checking your session...</p></main>;
@@ -235,24 +244,58 @@ export function DashboardLayout({ children, role }: DashboardLayoutProps) {
 
         {/* Mobile Menu */}
         {isMobileMenuOpen && (
-          <nav aria-label={`${roleTitle} navigation`} className="border-b border-slate-200 bg-white p-4 md:hidden">
-            {currentNav.map((item) => (
-              <Link
-                key={item.name}
-                href={item.href}
-                onClick={() => setIsMobileMenuOpen(false)}
-                aria-current={pathname === item.href ? "page" : undefined}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${
-                  pathname === item.href
-                    ? "bg-primary-50 text-primary-800"
-                    : "text-slate-600 hover:bg-primary-50"
-                }`}
-              >
-                <item.icon className="w-5 h-5" />
-                {item.name}
-              </Link>
-            ))}
-          </nav>
+          <div className="fixed inset-0 z-40 md:hidden">
+            <button
+              type="button"
+              aria-label="Close navigation menu"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="absolute inset-0 bg-slate-950/45 backdrop-blur-[2px]"
+            />
+            <section className="absolute inset-y-0 left-0 flex w-[min(86vw,22rem)] flex-col bg-white shadow-2xl">
+              <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-100 px-5">
+                <Link href={overviewHref} onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-3 text-lg font-bold text-slate-900">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent-600 text-sm font-bold text-white shadow-sm">RH</span>
+                  Rohobot
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  aria-label="Close navigation"
+                  className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <div className="border-b border-slate-100 px-5 py-4">
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{roleTitle} portal</p>
+                <p className="mt-1 truncate text-sm font-semibold text-slate-800">{displayName}</p>
+              </div>
+              <nav aria-label={`${roleTitle} navigation`} className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3">
+                {currentNav.map((item) => {
+                  const isActive = item.href === activeNavHref;
+                  return (
+                    <Link
+                      key={item.name}
+                      href={item.href}
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      aria-current={isActive ? "page" : undefined}
+                      className={`flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-medium transition-colors ${
+                        isActive
+                          ? "bg-primary-50 text-primary-800"
+                          : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                      }`}
+                    >
+                      <item.icon className={`h-5 w-5 shrink-0 ${isActive ? "text-primary-700" : "text-slate-400"}`} />
+                      {item.name}
+                    </Link>
+                  );
+                })}
+              </nav>
+              <div className="shrink-0 border-t border-slate-200 bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                <SignOutButton role={role} />
+              </div>
+            </section>
+          </div>
         )}
 
         {/* Page Content */}
