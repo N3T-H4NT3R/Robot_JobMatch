@@ -22,11 +22,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Enter your registered email and password." }, { status: 400 });
     }
 
-    const backendResponse = await backendRequest("/user/login/", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email_address: email, password }),
-    });
+    let backendResponse: Response;
+    try {
+      backendResponse = await backendRequest("/user/login/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email_address: email, password }),
+      });
+    } catch {
+      return NextResponse.json(
+        { error: "The sign-in service is temporarily unavailable. Please try again." },
+        { status: 502 },
+      );
+    }
     const backendBody = await readBackendBody(backendResponse);
     if (!backendResponse.ok || !backendBody || typeof backendBody !== "object") {
       return NextResponse.json(

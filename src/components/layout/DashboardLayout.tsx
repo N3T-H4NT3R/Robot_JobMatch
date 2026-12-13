@@ -195,12 +195,14 @@ export function DashboardLayout({ children, role }: DashboardLayoutProps) {
             
             <Link
               href={accountHref}
-              title={`${displayName} · ${accountDestination}`}
+              title={displayName}
               aria-label={`${accountDestination} for ${displayName}`}
-              className="flex items-center gap-2 rounded-full text-xs font-bold text-primary-800 transition hover:text-primary-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2"
+              className="group relative flex items-center rounded-full text-xs font-bold text-primary-800 transition hover:text-primary-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2"
             >
-              <span className="hidden max-w-40 truncate sm:block">{displayName}</span>
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-primary-200 bg-primary-100">{accountInitials}</span>
+              <span className="pointer-events-none absolute right-0 top-full mt-2 whitespace-nowrap rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white opacity-0 shadow-lg transition-all duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">
+                {displayName}
+              </span>
             </Link>
           </div>
         </header>

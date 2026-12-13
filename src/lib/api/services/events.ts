@@ -1,4 +1,4 @@
-import { backendApiList, backendApiRequest, jsonBody } from "./backend-request";
+import { BackendApiError, backendApiList, backendApiRequest, jsonBody } from "./backend-request";
 
 export interface EventRecord {
   id: number;
@@ -55,12 +55,41 @@ async function listAllEvents() {
   return events;
 }
 
+async function listAdminEventsById() {
+  const events: EventRecord[] = [];
+  let consecutiveMissing = 0;
+
+  for (let id = 1; id <= 100 && consecutiveMissing < 5; id += 1) {
+    try {
+      events.push(await backendApiRequest<EventRecord>(`${root}/admin/${id}/`));
+      consecutiveMissing = 0;
+    } catch (error) {
+      if (error instanceof BackendApiError && error.status === 404) {
+        consecutiveMissing += 1;
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  return events.sort((left, right) => right.id - left.id);
+}
+
 export const eventsService = {
   list: listAllEvents,
   get: (id: number | string) => backendApiRequest<EventRecord>(`${root}/${idPath(id)}/`),
   expressInterest: (id: number | string) => backendApiRequest<{ detail: string; is_interested: boolean }>(`${root}/${idPath(id)}/interest/`, { method: "POST" }),
   removeInterest: (id: number | string) => backendApiRequest<{ detail: string; is_interested: boolean }>(`${root}/${idPath(id)}/interest/`, { method: "DELETE" }),
-  adminList: async () => backendApiList(await backendApiRequest<EventRecord[] | { results?: EventRecord[] }>(`${root}/admin/`)),
+  adminList: async () => {
+    try {
+      return backendApiList(await backendApiRequest<EventRecord[] | { results?: EventRecord[] }>(`${root}/admin/`));
+    } catch (error) {
+      if (error instanceof BackendApiError && error.status === 405) {
+        return listAdminEventsById();
+      }
+      throw error;
+    }
+  },
   create: (input: EventInput) => backendApiRequest<EventRecord>(`${root}/admin/`, { method: "POST", ...jsonBody(input) }),
   adminGet: (id: number | string) => backendApiRequest<EventRecord>(`${root}/admin/${idPath(id)}/`),
   update: (id: number | string, input: Partial<EventInput>) => backendApiRequest<EventRecord>(`${root}/admin/${idPath(id)}/`, { method: "PATCH", ...jsonBody(input) }),

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, History, RefreshCw, UserRound } from "lucide-react";
+import { ArrowLeft, History, RefreshCw, Trash2, UserRound } from "lucide-react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
 import { invitationService, InvitationApiError, type Invitation } from "@/lib/api/services/invitation";
@@ -18,14 +18,13 @@ function invitationErrorMessage(error: unknown, fallback: string) {
   return message || fallback;
 }
 
-type InvitationFilter = "all" | "verified" | "unverified" | "sent";
+type InvitationFilter = "verified" | "unverified" | "sent";
 
 function invitationWasSent(invitation: Invitation) {
-  return invitation.is_sent || invitation.is_verified;
+  return invitation.is_sent;
 }
 
 const FILTERS: { value: InvitationFilter; label: string }[] = [
-  { value: "all", label: "All invitations" },
   { value: "verified", label: "Email verified" },
   { value: "unverified", label: "Email unverified" },
   { value: "sent", label: "Sent" },
@@ -33,17 +32,19 @@ const FILTERS: { value: InvitationFilter; label: string }[] = [
 
 export default function AdminInvitationHistoryPage() {
   const [invitations, setInvitations] = useState<Invitation[]>([]);
-  const [filter, setFilter] = useState<InvitationFilter>("all");
+  const [filter, setFilter] = useState<InvitationFilter>("verified");
   const [isLoading, setIsLoading] = useState(true);
-  const [busyId, setBusyId] = useState<number | null>(null);
+  const [busyAction, setBusyAction] = useState<{ id: number; action: "send" | "delete" } | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [notice, setNotice] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<Invitation | null>(null);
+  const [deleteConfirmationName, setDeleteConfirmationName] = useState("");
 
   const filteredInvitations = invitations.filter((invitation) => {
     if (filter === "verified") return invitation.is_verified;
     if (filter === "unverified") return !invitation.is_verified;
     if (filter === "sent") return invitationWasSent(invitation);
-    return true;
+    return false;
   });
 
   const refresh = useCallback(async () => {
@@ -59,7 +60,7 @@ export default function AdminInvitationHistoryPage() {
   }, []);
 
   useEffect(() => {
-    void refresh();
+    void Promise.resolve().then(refresh);
   }, [refresh]);
 
   const sendInvitation = async (invitation: Invitation) => {
@@ -69,7 +70,7 @@ export default function AdminInvitationHistoryPage() {
       return;
     }
     const id = invitation.id;
-    setBusyId(id);
+    setBusyAction({ id, action: "send" });
     setErrorMessage("");
     setNotice("");
     try {
@@ -77,9 +78,49 @@ export default function AdminInvitationHistoryPage() {
       setNotice(result.message);
       await refresh();
     } catch (error) {
-      setErrorMessage(invitationErrorMessage(error, "Could not send the invitation. Please try again."));
+      setErrorMessage(
+        invitationErrorMessage(
+          error,
+          "The invitation could not be sent because the server request failed. Please try again.",
+        ),
+      );
     } finally {
-      setBusyId(null);
+      setBusyAction(null);
+    }
+  };
+
+  const requestDelete = (invitation: Invitation) => {
+    setDeleteConfirmationName("");
+    setDeleteTarget(invitation);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    if (deleteConfirmationName !== deleteTarget.full_name) {
+      setNotice("");
+      setErrorMessage("Deletion cancelled: the full name did not match.");
+      return;
+    }
+    const invitation = deleteTarget;
+    if (typeof invitation.id !== "number") {
+      setNotice("");
+      setErrorMessage("Cannot delete this invitation because the API response is missing its ID.");
+      return;
+    }
+    const id = invitation.id;
+    setDeleteTarget(null);
+    setDeleteConfirmationName("");
+    setBusyAction({ id, action: "delete" });
+    setErrorMessage("");
+    setNotice("");
+    try {
+      const result = await invitationService.delete(id);
+      setInvitations((items) => items.filter((item) => item.id !== id));
+      setNotice(result.message);
+    } catch (error) {
+      setErrorMessage(invitationErrorMessage(error, "Could not delete the invitation. Please try again."));
+    } finally {
+      setBusyAction(null);
     }
   };
 
@@ -123,7 +164,7 @@ export default function AdminInvitationHistoryPage() {
                 aria-controls="invitation-history-panel"
                 aria-selected={filter === value}
                 onClick={() => setFilter(value)}
-                className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${filter === value ? "border-primary-600 text-primary-800" : "border-transparent text-slate-500 hover:text-slate-800"}`}
+                className={`cursor-pointer whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-all active:scale-[0.98] ${filter === value ? "border-primary-600 text-primary-800" : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800"}`}
               >
                 {label}
               </button>
@@ -149,27 +190,45 @@ export default function AdminInvitationHistoryPage() {
                   <tbody className="divide-y divide-slate-100">
                     {filteredInvitations.map((invitation) => {
                       const wasSent = invitationWasSent(invitation);
+                      const invitationId = invitation.id;
+                      const isSending = busyAction?.id === invitationId && busyAction?.action === "send";
+                      const isDeleting = busyAction?.id === invitationId && busyAction?.action === "delete";
+                      const isBusy = busyAction !== null;
 
                       return (
-                        <tr key={invitation.id ?? invitation.email_address}>
+                        <tr key={invitationId ?? invitation.email_address}>
                           <td className="px-4 py-3 font-medium text-slate-900">{invitation.full_name}</td>
                           <td className="px-4 py-3">{invitation.email_address}</td>
                           <td className="px-4 py-3">{invitation.is_verified ? "Verified" : "Unverified"}</td>
                           <td className="px-4 py-3">{wasSent ? "Sent" : "Not sent"}</td>
                           <td className="px-4 py-3">{invitation.expires_date ? new Date(invitation.expires_date).toLocaleString() : "—"}</td>
                           <td className="sticky right-0 z-10 bg-white px-4 py-3 shadow-[-8px_0_12px_-12px_rgba(15,23,42,0.45)]">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="min-w-24 text-accent-700 hover:bg-accent-50 hover:text-accent-800"
-                              isLoading={busyId === invitation.id}
-                              disabled={busyId !== null}
-                              title={typeof invitation.id !== "number" ? "The invitation API did not provide an identifier." : undefined}
-                              onClick={() => void sendInvitation(invitation)}
-                            >
-                              {invitation.is_verified ? "Resend" : "Send"}
-                            </Button>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                className="min-w-24"
+                                isLoading={isSending}
+                                disabled={isBusy || !invitation.is_verified}
+                                title={!invitation.is_verified ? "The invitation email must be verified before it can be sent." : undefined}
+                                onClick={() => void sendInvitation(invitation)}
+                              >
+                                {wasSent ? "Resend" : "Send"}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="danger"
+                                size="sm"
+                                className="gap-1.5"
+                                isLoading={isDeleting}
+                                disabled={isBusy || wasSent}
+                                title={wasSent ? "Sent invitations cannot be deleted." : undefined}
+                                onClick={() => requestDelete(invitation)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" /> Delete
+                              </Button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -187,6 +246,47 @@ export default function AdminInvitationHistoryPage() {
 
         </section>
       </div>
+
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setDeleteTarget(null);
+          }}
+        >
+          <div role="dialog" aria-modal="true" aria-labelledby="delete-invitation-title" className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <h2 id="delete-invitation-title" className="text-xl font-bold text-slate-900">Delete invitation</h2>
+            <p className="mt-2 text-sm text-slate-600">
+              This action cannot be undone. Type <strong>{deleteTarget.full_name}</strong> to confirm.
+            </p>
+            <label className="mt-5 block text-sm font-semibold text-slate-700">
+              Full name
+              <input
+                autoFocus
+                value={deleteConfirmationName}
+                onChange={(event) => setDeleteConfirmationName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") void confirmDelete();
+                }}
+                className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none transition focus:border-red-500 focus:ring-2 focus:ring-red-500/20"
+                placeholder={deleteTarget.full_name}
+              />
+            </label>
+            <div className="mt-6 flex justify-end gap-3">
+              <Button type="button" variant="outline" onClick={() => setDeleteTarget(null)}>Cancel</Button>
+              <Button
+                type="button"
+                variant="danger"
+                disabled={deleteConfirmationName !== deleteTarget.full_name}
+                onClick={() => void confirmDelete()}
+              >
+                Delete invitation
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </DashboardLayout>
   );
 }

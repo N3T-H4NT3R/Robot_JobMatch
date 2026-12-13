@@ -56,7 +56,7 @@ export default function EmployerSubscriptionPage() {
 
   const reload = () => { setLoading(true); setErrorMessage(""); void fetchData(); };
 
-  useEffect(() => { void fetchData(); }, [fetchData]);
+  useEffect(() => { void Promise.resolve().then(fetchData); }, [fetchData]);
 
   const showDetails = async (id: number) => {
     setDetailsLoading(true);

@@ -34,7 +34,7 @@ export default function CandidateEventsPage() {
     finally { setLoading(false); }
   }, []);
   useEffect(() => {
-    void load();
+    void Promise.resolve().then(load);
   }, [load]);
 
   const toggleInterest = async (event: EventRecord) => {

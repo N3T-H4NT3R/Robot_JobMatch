@@ -36,7 +36,7 @@ export default function AdminVerificationsPage() {
     }
   }, []);
 
-  useEffect(() => { void loadCandidates(); }, [loadCandidates]);
+  useEffect(() => { void Promise.resolve().then(loadCandidates); }, [loadCandidates]);
 
   const showCandidate = async (id: number) => {
     setDetailsLoadingId(id);

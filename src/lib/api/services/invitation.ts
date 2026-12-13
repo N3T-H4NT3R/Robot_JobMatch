@@ -40,6 +40,6 @@ export const invitationService = {
   list: () => request<Invitation[]>("manage/"),
   get: (id: number) => request<Invitation | Invitation[]>(`manage/${id}/`),
   updateSendingState: (id: number, is_sent: boolean) => request<{ message: string }>(`manage/${id}/`, "PATCH", { is_sent }),
-  delete: (id: number) => request<{ message: string }>(`manage/${id}/`, "DELETE"),
+  delete: (id: number) => request<{ message: string }>(`manage/${id}`, "DELETE"),
   verifyEmail: (token: string) => request<{ message: string }>("verify-email/", "POST", { token }),
 };

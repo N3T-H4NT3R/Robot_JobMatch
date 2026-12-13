@@ -12,8 +12,8 @@ const ROUTES: RouteRule[] = [
   { pattern: /^payments\/$/, methods: ["GET", "POST"] },
   { pattern: /^$/, methods: ["GET"] },
   { pattern: /^\d+\/$/, methods: ["GET"] },
-  { pattern: /^admin\/payment-accounts\/$/, methods: ["GET", "POST"] },
-  { pattern: /^admin\/payment-accounts\/\d+\/$/, methods: ["GET", "PATCH", "DELETE"] },
+  { pattern: /^admin\/payment-accounts\/$/, methods: ["POST"] },
+  { pattern: /^admin\/payment-accounts\/\d+\/$/, methods: ["PATCH", "DELETE"] },
   { pattern: /^admin\/payments\/pending\/$/, methods: ["GET"] },
   { pattern: /^admin\/payments\/\d+\/(approve|reject)\/$/, methods: ["POST"] },
 ];
