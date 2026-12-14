@@ -61,7 +61,7 @@ export default function EmployerSubscriptionUsagePage() {
         {loading ? (
           <p role="status" className="py-8 text-sm text-slate-600">Loading subscription usage...</p>
         ) : usage ? (
-          <section className="grid gap-4 sm:grid-cols-2">
+          <section className={`grid gap-4 ${usage.interview ? "sm:grid-cols-2" : ""}`}>
             <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex items-center gap-3">
                 <span className="rounded-xl bg-primary-50 p-3 text-primary-700"><BriefcaseBusiness className="h-5 w-5" /></span>
@@ -78,7 +78,7 @@ export default function EmployerSubscriptionUsagePage() {
               <p className="mt-2 text-xs text-slate-500">{usage.hiring.used} used</p>
             </article>
 
-            <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            {usage.interview && <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex items-center gap-3">
                 <span className="rounded-xl bg-accent-50 p-3 text-accent-700"><CalendarDays className="h-5 w-5" /></span>
                 <div>
@@ -92,7 +92,7 @@ export default function EmployerSubscriptionUsagePage() {
                 <div className="h-full rounded-full bg-accent-600" style={{ width: `${usage.interview.limit ? Math.min(100, (usage.interview.used / usage.interview.limit) * 100) : 0}%` }} />
               </div>
               <p className="mt-2 text-xs text-slate-500">{usage.interview.used} used</p>
-            </article>
+            </article>}
           </section>
         ) : (
           <p className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">

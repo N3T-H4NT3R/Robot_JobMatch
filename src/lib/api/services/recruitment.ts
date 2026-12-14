@@ -19,7 +19,7 @@ export interface JobApplication {
 export interface RecruitmentUsage {
   subscription_id: number;
   hiring: { used: number; limit: number; remaining: number };
-  interview: { used: number; limit: number; remaining: number };
+  interview?: { used: number; limit: number; remaining: number } | null;
 }
 
 export interface RecruitmentUsageHistory {
@@ -48,7 +48,7 @@ export interface CandidateRejection {
 
 const root = "/api/recruitment";
 export const recruitmentService = {
-  createApplication: (input: { professional_id: number; request_type: "hiring" | "interview"; description: string; deadline: string; address?: string; meeting_link?: string }) => backendApiRequest<JobApplication>(`${root}/applications/create/`, { method: "POST", ...jsonBody(input) }),
+  createApplication: (input: { professional_id: number; request_type: "hiring" | "interview"; description: string; deadline: string; interview_date?: string; address?: string; meeting_link?: string }) => backendApiRequest<JobApplication>(`${root}/applications/create/`, { method: "POST", ...jsonBody(input) }),
   organizationApplications: async () => backendApiList(await backendApiRequest<JobApplication[] | { results?: JobApplication[] }>(`${root}/applications/organization/`)),
   professionalApplications: async () => backendApiList(await backendApiRequest<JobApplication[] | { results?: JobApplication[] }>(`${root}/applications/professional/`)),
   respond: (id: number | string, input: { action: "accepted" | "declined"; reason?: string }) => backendApiRequest<{ detail?: string }>(`${root}/applications/${encodeURIComponent(String(id))}/respond/`, { method: "POST", ...jsonBody(input) }),

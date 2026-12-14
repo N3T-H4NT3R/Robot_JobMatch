@@ -4,9 +4,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CreditCard, ReceiptText } from "lucide-react";
+import { toast } from "react-toastify";
 import { Button } from "@/components/ui/Button";
-import { SignOutButton } from "@/components/layout/SignOutButton";
-import { subscriptionService, SubscriptionApiError, type PaymentAccount, type SubscriptionPlan } from "@/lib/api/services/subscription";
+import { subscriptionService, SubscriptionApiError, splitPlanDescription, type PaymentAccount, type SubscriptionPlan } from "@/lib/api/services/subscription";
 import { organizationApi, type VerificationStatus } from "@/lib/api/services/organization";
 
 export default function EmployerPaymentPage() {
@@ -15,6 +15,7 @@ export default function EmployerPaymentPage() {
   const [accounts, setAccounts] = useState<PaymentAccount[]>([]);
   const [planId, setPlanId] = useState<number | null>(null);
   const [accountId, setAccountId] = useState<number | null>(null);
+  const [isPaymentInstructionsExpanded, setIsPaymentInstructionsExpanded] = useState(false);
   const [transactionReference, setTransactionReference] = useState("");
   const [receiptUrl, setReceiptUrl] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -62,17 +63,23 @@ export default function EmployerPaymentPage() {
         transaction_reference: transactionReference.trim(),
         receipt_url: receiptUrl.trim(),
       });
-      router.replace("/employer/pending");
+      toast.success("Payment submitted. It is awaiting admin review.");
+      router.replace("/employer/subscription");
     } catch (error) {
-      console.error("Could not submit subscription payment.", error);
+      if (error instanceof SubscriptionApiError) {
+        console.error(`Could not submit subscription payment. status=${error.status} message=${error.message} response=${JSON.stringify(error.data)}`);
+      } else {
+        console.error("Could not submit subscription payment.", error);
+      }
       setErrorMessage(error instanceof SubscriptionApiError ? error.message : error instanceof Error ? error.message : "Could not submit payment.");
       setIsSubmitting(false);
     }
   };
 
   return (
-    <main className="min-h-screen bg-[var(--color-background)] px-4 py-10 sm:px-6">
-      <div className="mx-auto max-w-3xl space-y-6">
+    <main className="min-h-screen bg-[var(--color-background)] px-3 py-4 sm:px-6 sm:py-7">
+      <div className="mx-auto w-full max-w-xl space-y-4 sm:space-y-5">
+        <Link href="/employer/packages" className="inline-flex items-center gap-2 text-sm font-semibold text-primary-700 hover:underline"><ArrowLeft className="h-4 w-4" /> Plans</Link>
         <header><p className="text-sm font-semibold uppercase tracking-wide text-primary-700">Employer subscription</p><h1 className="mt-1 text-2xl font-bold text-slate-900">Submit payment</h1></header>
         {errorMessage && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{errorMessage}</p>}
         {isLoading ? <p role="status" className="py-6 text-sm text-slate-600">Checking organization approval...</p> : organizationStatus !== "verified" ? (
@@ -84,40 +91,66 @@ export default function EmployerPaymentPage() {
         ) : !plans.length || !accounts.length ? (
           <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Payment cannot be submitted because no active plan or payment account is available. Contact an administrator.</p>
         ) : (
-          <form onSubmit={submitPayment} className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-            <section className="rounded-xl bg-primary-50 p-4">
-              <label className="block text-sm font-medium text-primary-900">Subscription plan
-                <select required value={planId ?? ""} onChange={(event) => setPlanId(Number(event.target.value))} className="mt-1.5 w-full rounded-xl border border-primary-200 bg-white px-3 py-2.5">
-                  {plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name} · {Number(plan.price).toLocaleString()} ETB / {plan.duration_days} days</option>)}
-                </select>
-              </label>
-              {selectedPlan && <p className="mt-3 text-sm text-primary-800">{selectedPlan.description}</p>}
-              <Link href="/employer/packages" className="mt-2 inline-flex text-sm font-semibold text-primary-800 hover:underline">View all plan details</Link>
+          <form onSubmit={submitPayment} className="min-w-0 space-y-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+            <section className="rounded-2xl border border-primary-100 bg-primary-50 p-3">
+              <p className="text-sm font-medium text-primary-900">Selected subscription plan</p>
+              {selectedPlan && <>
+                <h2 className="mt-1 text-base font-bold capitalize text-slate-900">{selectedPlan.name} <span className="font-medium text-slate-600">· {Number(selectedPlan.price).toLocaleString()} ETB / {selectedPlan.duration_days} days</span></h2>
+                <p className="mt-1 line-clamp-1 text-sm leading-5 text-primary-900">{splitPlanDescription(selectedPlan.description).description}</p>
+              </>}
             </section>
-            <section className="space-y-4">
-              <h2 className="flex items-center gap-2 font-semibold text-slate-900"><CreditCard className="h-5 w-5 text-primary-700" /> Payment account</h2>
-              <label className="block text-sm font-medium text-slate-700">Send payment to
-                <select required value={accountId ?? ""} onChange={(event) => setAccountId(Number(event.target.value))} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5">
-                  {accounts.map((account) => <option key={account.id} value={account.id}>{account.provider_name} ({account.account_type}) · {account.account_identifier}</option>)}
-                </select>
-              </label>
-              {selectedAccount && <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm"><p><strong>Account holder:</strong> {selectedAccount.account_holder_name}</p>{selectedAccount.instructions && <p className="mt-2 whitespace-pre-wrap">{selectedAccount.instructions}</p>}</div>}
-              <label className="block text-sm font-medium text-slate-700">Transaction reference
-                <input required maxLength={255} value={transactionReference} onChange={(event) => setTransactionReference(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5" />
+            <section className="space-y-3">
+              <h2 className="flex items-center gap-2 font-semibold text-slate-900"><CreditCard className="h-5 w-5 text-primary-700" /> Choose a payment account</h2>
+              <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Choose a payment account">
+                {accounts.map((account) => {
+                  const isSelected = account.id === accountId;
+                  const method = account.account_type === "telebirr" ? "Telebirr" : "Bank transfer";
+                  return <article key={account.id} className={`rounded-xl border p-2.5 transition ${isSelected ? "border-primary-600 bg-primary-50 shadow-sm ring-1 ring-primary-200" : "border-slate-200 bg-white"}`}>
+                    <label className="block cursor-pointer focus-within:outline-none">
+                      <input className="sr-only" type="radio" name="payment-account" value={account.id} checked={isSelected} onChange={() => setAccountId(account.id)} />
+                      <span className="flex items-start justify-between gap-3">
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold text-slate-900">{account.provider_name}</span>
+                          <span className="mt-0.5 block break-all font-mono text-xs text-slate-700">{account.account_identifier}</span>
+                        </span>
+                        <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${isSelected ? "border-primary-700" : "border-slate-300"}`}>{isSelected && <span className="h-2.5 w-2.5 rounded-full bg-primary-700" />}</span>
+                      </span>
+                      <span className="mt-1.5 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">{method}</span>
+                      <span className="mt-1.5 block border-t border-slate-200 pt-1.5 text-xs text-slate-600"><span className="font-medium text-slate-800">Account holder:</span> {account.account_holder_name}</span>
+                    </label>
+                  </article>;
+                })}
+              </div>
+              <section className="rounded-xl border border-slate-200 bg-slate-50 p-3" aria-labelledby="payment-instructions-heading">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 id="payment-instructions-heading" className="text-sm font-semibold text-slate-900">Payment instructions</h3>
+                  <button type="button" className="shrink-0 text-sm font-semibold text-primary-700 hover:underline" aria-expanded={isPaymentInstructionsExpanded} onClick={() => setIsPaymentInstructionsExpanded((expanded) => !expanded)}>{isPaymentInstructionsExpanded ? "Show less" : "Show more"}</button>
+                </div>
+                {isPaymentInstructionsExpanded ? <div className="mt-2 space-y-3 text-xs leading-5 text-slate-700 sm:text-sm">
+                  <ol className="list-decimal space-y-1 pl-5">
+                    <li><strong>Select plan:</strong> Choose a subscription plan and review its price and benefits.</li>
+                    <li><strong>Choose payment account:</strong> Select a bank or Telebirr account from the available options.</li>
+                    <li><strong>Make payment:</strong> Transfer the exact amount to the selected account.</li>
+                    <li><strong>Enter receipt URL:</strong> Paste the receipt URL received via SMS from your payment provider after the transaction.</li>
+                    <li><strong>Enter reference ID:</strong> Provide the transaction reference ID.</li>
+                    <li><strong>Submit payment:</strong> Review your details and submit your payment for admin verification.</li>
+                  </ol>
+                  <div><p className="font-semibold text-slate-900">Important notes</p><ul className="mt-1 list-disc space-y-1 pl-5"><li>Your subscription will only be activated after the admin verifies and approves your payment.</li><li>Ensure all payment details are correct before submitting.</li></ul></div>
+                </div> : <p className="mt-1 text-xs leading-4 text-slate-600">Choose an account, transfer the exact amount, then submit your receipt URL and transaction reference.</p>}
+              </section>
+              <label className="block min-w-0 text-sm font-medium text-slate-700">Transaction reference
+                <input required maxLength={255} value={transactionReference} onChange={(event) => setTransactionReference(event.target.value)} className="mt-1 block h-9 w-full min-w-0 rounded-xl border border-slate-300 px-3 py-1.5" />
               </label>
             </section>
-            <section className="space-y-4">
+            <section className="space-y-2">
               <h2 className="flex items-center gap-2 font-semibold text-slate-900"><ReceiptText className="h-5 w-5 text-primary-700" /> Receipt</h2>
-              <label className="block text-sm font-medium text-slate-700">Public receipt URL
-                <input required type="url" maxLength={1000} placeholder="https://..." value={receiptUrl} onChange={(event) => setReceiptUrl(event.target.value)} className="mt-1.5 block w-full rounded-xl border border-slate-300 px-3 py-2.5" />
-                <span className="mt-1 block text-xs text-slate-500">The backend accepts a URL; it does not accept receipt file uploads.</span>
+              <label className="block min-w-0 text-sm font-medium text-slate-700">Public receipt URL
+                <input required type="url" maxLength={1000} placeholder="https://..." value={receiptUrl} onChange={(event) => setReceiptUrl(event.target.value)} className="mt-1 block h-9 w-full min-w-0 rounded-xl border border-slate-300 px-3 py-1.5" />
               </label>
             </section>
-            {selectedPlan && <p className="text-sm font-semibold text-slate-800">Amount due: {Number(selectedPlan.price).toLocaleString()} ETB</p>}
-            <Button type="submit" className="w-full" isLoading={isSubmitting} disabled={isSubmitting || !selectedPlan || !selectedAccount}>Submit payment for admin review</Button>
+            <Button type="submit" className="h-auto min-h-9 w-full whitespace-normal px-3 py-1.5 text-center leading-5" isLoading={isSubmitting} disabled={isSubmitting || !selectedPlan || !selectedAccount}>Submit payment</Button>
           </form>
         )}
-        <div className="flex items-center justify-between"><Link href="/employer/packages" className="inline-flex items-center gap-2 text-sm font-semibold text-primary-700 hover:underline"><ArrowLeft className="h-4 w-4" /> Plans</Link><SignOutButton role="employer" /></div>
       </div>
     </main>
   );

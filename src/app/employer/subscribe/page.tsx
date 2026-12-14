@@ -50,7 +50,7 @@ export default function EmployerSubscribePage() {
     if (!selectedPlanId || !organization || organization.verification_status !== "verified" || pendingSubscription) return;
     setContinuing(true);
     setError("");
-    router.push(`/employer/payment?plan_id=${selectedPlanId}`);
+    router.push(`/employer/payment-details?plan_id=${selectedPlanId}`);
   };
 
   return <DashboardLayout role="employer">

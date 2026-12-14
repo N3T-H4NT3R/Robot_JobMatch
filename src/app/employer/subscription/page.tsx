@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
 import { CreditCard, FileText, RefreshCw } from "lucide-react";
@@ -10,15 +9,11 @@ import { organizationApi, type VerificationStatus } from "@/lib/api/services/org
 import { subscriptionService, splitPlanDescription, type PaymentTransaction, type Subscription, type SubscriptionPlan } from "@/lib/api/services/subscription";
 
 export default function EmployerSubscriptionPage() {
-  const router = useRouter();
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [payments, setPayments] = useState<PaymentTransaction[]>([]);
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [organizationStatus, setOrganizationStatus] = useState<VerificationStatus | null>(null);
-  const [selectedDetails, setSelectedDetails] = useState<Subscription | null>(null);
   const [loading, setLoading] = useState(true);
-  const [detailsLoading, setDetailsLoading] = useState(false);
-  const [choosingPlanId, setChoosingPlanId] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
 
   const fetchData = useCallback(async () => {
@@ -58,22 +53,8 @@ export default function EmployerSubscriptionPage() {
 
   useEffect(() => { void Promise.resolve().then(fetchData); }, [fetchData]);
 
-  const showDetails = async (id: number) => {
-    setDetailsLoading(true);
-    setErrorMessage("");
-    try { setSelectedDetails(await subscriptionService.getSubscription(id)); }
-    catch (error) { setErrorMessage(error instanceof Error ? error.message : "Could not load subscription details."); }
-    finally { setDetailsLoading(false); }
-  };
-
   const currentSubscription = subscriptions.find((item) => item.status === "active") ?? subscriptions[0];
   const canChoosePlan = organizationStatus === "verified";
-
-  const choosePlan = (plan: SubscriptionPlan) => {
-    if (!canChoosePlan || choosingPlanId !== null) return;
-    setChoosingPlanId(plan.id);
-    router.push(`/employer/subscribe?plan_id=${plan.id}`);
-  };
 
   return (
     <DashboardLayout role="employer">
@@ -101,7 +82,7 @@ export default function EmployerSubscriptionPage() {
                       <li>Up to {plan.hiring_limit} hiring candidates</li>
                       <li>{plan.interview_request_limit} interview requests</li>
                     </ul>
-                    <Button type="button" variant={isPopular ? "primary" : "outline"} className={`mt-5 w-full ${!canChoosePlan ? "blur-[1px] opacity-60" : ""}`} disabled={!canChoosePlan || choosingPlanId !== null} isLoading={choosingPlanId === plan.id} title={!canChoosePlan ? "Verify your organization to choose a plan." : undefined} onClick={() => choosePlan(plan)}>Choose {plan.name}</Button>
+                    {canChoosePlan ? <Link href={`/employer/payment-details?plan_id=${plan.id}`} className={`mt-5 inline-flex h-10 w-full items-center justify-center rounded-xl text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 ${isPopular ? "bg-accent-600 text-white shadow-sm hover:bg-accent-700" : "border border-slate-200 bg-white text-slate-700 hover:border-primary-200 hover:bg-primary-50"}`}>Choose {plan.name}</Link> : <Button type="button" variant={isPopular ? "primary" : "outline"} className="mt-5 w-full opacity-60" disabled title="Verify your organization to choose a plan.">Choose {plan.name}</Button>}
                   </article>;
                 })}
               </div> : <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">No active subscription plans are available right now.</p>}
@@ -113,9 +94,7 @@ export default function EmployerSubscriptionPage() {
               {!currentSubscription || currentSubscription.status === "rejected" || currentSubscription.status === "expired" ? <Link href="/employer/packages" className="mt-4 inline-flex text-sm font-semibold text-primary-700 hover:underline">Browse subscription plans</Link> : null}
             </section>
 
-            {subscriptions.length > 0 && <section className="space-y-3"><h2 className="text-lg font-semibold text-slate-900">Subscriptions</h2><div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-slate-600"><tr><th className="px-4 py-3">Plan</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Start</th><th className="px-4 py-3">End</th><th className="px-4 py-3">Details</th></tr></thead><tbody className="divide-y divide-slate-100">{subscriptions.map((item) => <tr key={item.id}><td className="px-4 py-3 capitalize font-medium">{item.plan_name}</td><td className="px-4 py-3 capitalize">{item.status}</td><td className="px-4 py-3">{item.start_date ? new Date(item.start_date).toLocaleDateString() : "—"}</td><td className="px-4 py-3">{item.end_date ? new Date(item.end_date).toLocaleDateString() : "—"}</td><td className="px-4 py-3"><Button type="button" size="sm" variant="outline" onClick={() => showDetails(item.id)} isLoading={detailsLoading && selectedDetails?.id === item.id}>View</Button></td></tr>)}</tbody></table></div></section>}
-
-            {selectedDetails && <section className="rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-semibold text-slate-900">{selectedDetails.plan_name} history</h2>{selectedDetails.history.length ? <ul className="mt-3 space-y-2 text-sm text-slate-600">{selectedDetails.history.map((entry) => <li key={entry.id}>{new Date(entry.created_at).toLocaleString()} · {entry.action.replaceAll("_", " ")}{entry.description ? ` — ${entry.description}` : ""}</li>)}</ul> : <p className="mt-2 text-sm text-slate-500">No subscription history entries.</p>}</section>}
+            {subscriptions.length > 0 && <section className="space-y-3"><h2 className="text-lg font-semibold">Subscriptions</h2><div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-slate-600"><tr><th className="px-4 py-3">Plan</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Start</th><th className="px-4 py-3">End</th></tr></thead><tbody className="divide-y divide-slate-100">{subscriptions.map((item) => <tr key={item.id}><td className="px-4 py-3 capitalize font-medium">{item.plan_name}</td><td className="px-4 py-3 capitalize">{item.status}</td><td className="px-4 py-3">{item.start_date ? new Date(item.start_date).toLocaleDateString() : "—"}</td><td className="px-4 py-3">{item.end_date ? new Date(item.end_date).toLocaleDateString() : "—"}</td></tr>)}</tbody></table></div></section>}
 
             <section className="space-y-3"><h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900"><CreditCard className="h-5 w-5" />Payment history</h2>{payments.length ? <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-slate-600"><tr><th className="px-4 py-3">Reference</th><th className="px-4 py-3">Plan</th><th className="px-4 py-3">Method</th><th className="px-4 py-3">Amount</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Receipt</th></tr></thead><tbody className="divide-y divide-slate-100">{payments.map((payment) => <tr key={payment.id}><td className="px-4 py-3 font-mono text-xs">{payment.transaction_reference}</td><td className="px-4 py-3">{subscriptions.find((item) => item.id === payment.subscription)?.plan_name ?? `Subscription #${payment.subscription}`}</td><td className="px-4 py-3">{payment.payment_method.replaceAll("_", " ")}</td><td className="px-4 py-3">{Number(payment.amount).toLocaleString()}</td><td className="px-4 py-3 capitalize">{payment.status}</td><td className="px-4 py-3"><a href={payment.receipt_url} target="_blank" rel="noreferrer" className="font-semibold text-primary-700 hover:underline">Open</a></td></tr>)}</tbody></table></div> : <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">No payments have been submitted yet.</p>}</section>
           </>

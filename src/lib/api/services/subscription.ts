@@ -83,8 +83,8 @@ export type Subscription = {
   status: "pending" | "active" | "rejected" | "expired" | "cancelled" | "suspended";
   start_date: string | null;
   end_date: string | null;
-  history: SubscriptionHistoryEntry[];
-  payment_transactions: PaymentTransaction[];
+  history?: SubscriptionHistoryEntry[];
+  payment_transactions?: PaymentTransaction[];
   created_at: string;
   updated_at: string;
 };
@@ -101,9 +101,10 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!response.ok) {
     const message = firstApiError(data, "The subscription request failed.");
-    const safeMessage = /method\s+["']?GET["']?\s+not allowed/i.test(message)
+    const apiMessage = /method\s+["']?GET["']?\s+not allowed/i.test(message)
       ? "Finance information is not available right now. Please try again."
       : message;
+    const safeMessage = `${path} failed (${response.status}): ${apiMessage}`;
     throw new SubscriptionApiError(response.status, safeMessage, data);
   }
   return data as T;

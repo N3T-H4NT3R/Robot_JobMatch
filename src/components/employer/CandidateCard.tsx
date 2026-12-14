@@ -7,6 +7,7 @@ import {
   CalendarPlus,
   Sparkles,
 } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { MatchedCandidate } from "@/lib/api/services/employer";
 
@@ -21,18 +22,21 @@ export function CandidateCard({
   onRequestInterview,
   onSave,
 }: CandidateCardProps) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const matchScore = Math.max(0, Math.min(100, Math.round(candidate.matchScore)));
+
   return (
     <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm hover:shadow-md transition-shadow flex flex-col h-full relative overflow-hidden">
       {/* Match Score Ribbon */}
       <div className="absolute top-0 right-0 bg-primary-50 text-primary-700 text-xs font-bold px-3 py-1 rounded-bl-lg flex items-center gap-1 border-b border-l border-primary-100">
         <Sparkles className="w-3 h-3" />
-        {candidate.matchScore}% Match
+        {matchScore}% Match
       </div>
 
       <div className="flex justify-between items-start mb-4 mt-2">
         <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center font-bold text-lg">
-            {candidate.name
+          <div className="w-12 h-12 shrink-0 overflow-hidden rounded-full bg-primary-100 text-primary-700 flex items-center justify-center font-bold text-lg">
+            {candidate.profilePicture && !imageFailed ? <img src={candidate.profilePicture} alt={`${candidate.name} profile`} onError={() => setImageFailed(true)} className="h-full w-full object-cover" /> : candidate.name
               .split(" ")
               .map((n) => n[0])
               .join("")}
@@ -49,7 +53,6 @@ export function CandidateCard({
             <p className="text-sm text-primary-600 font-medium">
               {candidate.role}
             </p>
-            <p className="text-xs text-slate-500">Profile ID: {candidate.id}</p>
           </div>
         </div>
       </div>

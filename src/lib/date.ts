@@ -9,6 +9,11 @@ export function todayISO(): string {
   return formatISO(new Date());
 }
 
+export function addisAbabaDateTimeToISO(date: string, time: string): string {
+  const normalizedTime = /^\d{2}:\d{2}$/.test(time) ? `${time}:00` : time;
+  return new Date(`${date}T${normalizedTime}+03:00`).toISOString();
+}
+
 export function daysFromNow(days: number): string {
   const date = new Date();
   date.setDate(date.getDate() + days);

@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { X, Calendar, MapPin, Briefcase } from "lucide-react";
+import { useRef, useState } from "react";
+import { X, Calendar, Clock3, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { recruitmentService } from "@/lib/api/services/recruitment";
-import { todayISO } from "@/lib/date";
+import { addisAbabaDateTimeToISO, todayISO } from "@/lib/date";
 import { toast } from "react-toastify";
 
 interface InterviewRequestModalProps {
@@ -16,8 +16,11 @@ interface InterviewRequestModalProps {
 
 export function InterviewRequestModal({ isOpen, onClose, candidateName, candidateId }: InterviewRequestModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const deadlineTimeRef = useRef<HTMLInputElement>(null);
+  const interviewTimeRef = useRef<HTMLInputElement>(null);
   const [formData, setFormData] = useState({
-    positionTitle: "",
+    deadline: "",
+    deadlineTime: "",
     date: "",
     time: "",
     location: "",
@@ -32,14 +35,25 @@ export function InterviewRequestModal({ isOpen, onClose, candidateName, candidat
       toast.error("Interview date cannot be before today.");
       return;
     }
+    if (formData.deadline < todayISO()) {
+      toast.error("Deadline cannot be before today.");
+      return;
+    }
     setIsSubmitting(true);
     try {
+      const professionalId = Number(candidateId);
+      if (!Number.isInteger(professionalId) || professionalId <= 0) {
+        throw new Error("Could not identify the selected professional. Please close this dialog and try again.");
+      }
       const isMeetingLink = /^https?:\/\//i.test(formData.location);
+      const interviewDate = addisAbabaDateTimeToISO(formData.date, formData.time);
+      const deadline = addisAbabaDateTimeToISO(formData.deadline, formData.deadlineTime);
       await recruitmentService.createApplication({
-        professional_id: Number(candidateId),
+        professional_id: professionalId,
         request_type: "interview",
-        description: [formData.positionTitle, formData.notes].filter(Boolean).join("\n\n"),
-        deadline: new Date(`${formData.date}T${formData.time}`).toISOString(),
+        description: formData.notes,
+        deadline,
+        interview_date: interviewDate,
         ...(isMeetingLink ? { meeting_link: formData.location } : { address: formData.location }),
       });
       toast.success(`Interview request sent to ${candidateName}.`);
@@ -48,6 +62,17 @@ export function InterviewRequestModal({ isOpen, onClose, candidateName, candidat
       toast.error(error instanceof Error ? error.message : "Failed to send request.");
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const openTimePicker = (input: HTMLInputElement | null) => {
+    if (!input) return;
+    input.focus();
+    try {
+      if (typeof input.showPicker === "function") input.showPicker();
+      else input.click();
+    } catch {
+      input.click();
     }
   };
 
@@ -69,23 +94,41 @@ export function InterviewRequestModal({ isOpen, onClose, candidateName, candidat
         {/* Form */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Position Title *</label>
-            <div className="relative">
-              <Briefcase className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
-              <input 
-                required
-                type="text" 
-                value={formData.positionTitle}
-                onChange={(e) => setFormData({...formData, positionTitle: e.target.value})}
-                placeholder="e.g. Senior ICU Nurse"
-                className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary-500 text-sm" 
-              />
+            <label className="block text-sm font-medium text-slate-700 mb-1">Deadline *</label>
+            <div className="grid grid-cols-2 gap-4">
+              <label className="block min-w-0 text-xs text-slate-600">Date
+                <input
+                  required
+                  aria-label="Deadline date"
+                  type="date"
+                  min={todayISO()}
+                  value={formData.deadline}
+                  onChange={(e) => setFormData({...formData, deadline: e.target.value})}
+                  className="mt-1 w-full min-w-0 px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary-500 text-sm"
+                />
+              </label>
+              <label className="block min-w-0 text-xs text-slate-600">Time (24-hour)
+                <div className="relative mt-1">
+                  <input
+                    ref={deadlineTimeRef}
+                    required
+                    aria-label="Deadline time (24-hour)"
+                    type="time"
+                    lang="en-GB"
+                    step={60}
+                    value={formData.deadlineTime}
+                    onChange={(e) => setFormData({...formData, deadlineTime: e.target.value})}
+                    className="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 pr-10 text-sm focus:ring-2 focus:ring-primary-500"
+                  />
+                  <button type="button" aria-label="Choose deadline time" onClick={() => openTimePicker(deadlineTimeRef.current)} className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-500 hover:text-primary-700"><Clock3 className="h-4 w-4" /></button>
+                </div>
+              </label>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Date *</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Interview Date *</label>
               <div className="relative">
                 <Calendar className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
                 <input 
@@ -99,14 +142,22 @@ export function InterviewRequestModal({ isOpen, onClose, candidateName, candidat
               </div>
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Time *</label>
-              <input 
-                required
-                type="time" 
-                value={formData.time}
-                onChange={(e) => setFormData({...formData, time: e.target.value})}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary-500 text-sm" 
-              />
+                <label className="block text-sm font-medium text-slate-700 mb-1">Time (24-hour) *</label>
+              <div className="relative">
+                <input
+                  ref={interviewTimeRef}
+                  required
+                  aria-label="Interview time (24-hour)"
+                  type="time"
+                  lang="en-GB"
+                  step={60}
+                  value={formData.time}
+                  onChange={(e) => setFormData({...formData, time: e.target.value})}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 pr-10 text-sm focus:ring-2 focus:ring-primary-500"
+                />
+                <button type="button" aria-label="Choose interview time" onClick={() => openTimePicker(interviewTimeRef.current)} className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-500 hover:text-primary-700"><Clock3 className="h-4 w-4" /></button>
+              </div>
+              <p className="mt-1 text-xs text-slate-500">Time uses Africa/Addis_Ababa (UTC+3).</p>
             </div>
           </div>
 

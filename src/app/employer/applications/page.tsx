@@ -51,7 +51,8 @@ export default function EmployerApplicationsPage() {
     setBusy(true);
     try {
       if (!form.professional_id) throw new Error("Select a professional by name.");
-      await recruitmentService.createApplication({ professional_id: Number(form.professional_id), request_type: "interview", description: form.description, deadline: new Date(form.deadline).toISOString(), address: address || undefined, meeting_link: meetingLink || undefined });
+      const interviewDate = new Date(form.deadline).toISOString();
+      await recruitmentService.createApplication({ professional_id: Number(form.professional_id), request_type: "interview", description: form.description, deadline: interviewDate, interview_date: interviewDate, address: address || undefined, meeting_link: meetingLink || undefined });
       toast.success("Interview request sent.");
       setForm({ professional_id: "", professional_name: "", description: "", deadline: "", address: "", meeting_link: "" }); await load();
     } catch (reason) { toast.error(recruitmentErrorMessage(reason, "Could not create the interview request.")); }
@@ -64,7 +65,7 @@ export default function EmployerApplicationsPage() {
 
   return <DashboardLayout role="employer"><div className="mx-auto max-w-5xl space-y-6">
     <header><h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><BriefcaseBusiness className="h-6 w-6 text-primary-700" /> Recruitment requests</h1><p className="mt-1 text-sm text-slate-600">Send and manage interview requests.</p></header>
-    {usage && <section className="grid gap-3 sm:grid-cols-2"><div className="rounded-xl border bg-white p-4 text-sm">Hiring requests: {usage.hiring.used} used · {usage.hiring.remaining} remaining</div><div className="rounded-xl border bg-white p-4 text-sm">Interview requests: {usage.interview.used} used · {usage.interview.remaining} remaining</div></section>}
+    {usage && <section className="grid gap-3 sm:grid-cols-2"><div className="rounded-xl border bg-white p-4 text-sm">Hiring requests: {usage.hiring.used} used · {usage.hiring.remaining} remaining</div><div className="rounded-xl border bg-white p-4 text-sm">{usage.interview ? `Interview requests: ${usage.interview.used} used · ${usage.interview.remaining} remaining` : "Interview request usage is unavailable."}</div></section>}
     <form onSubmit={create} className="grid gap-3 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-2">
       <h2 className="font-semibold sm:col-span-2">New request</h2>
       <label className="text-xs text-slate-600 sm:col-span-2">Professional name<input className={`${inputClass} mt-1`} list="professional-options" required value={form.professional_name} onChange={(e) => { const selected = professionals.find((professional) => (professional.full_name ?? `Professional #${professional.id}`) === e.target.value); setForm({ ...form, professional_name: e.target.value, professional_id: selected ? String(selected.id) : "" }); }} placeholder="Search by name" /><datalist id="professional-options">{professionals.map((professional) => <option key={professional.id} value={professional.full_name ?? `Professional #${professional.id}`} />)}</datalist></label>

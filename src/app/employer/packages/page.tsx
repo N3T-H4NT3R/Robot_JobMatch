@@ -40,7 +40,7 @@ export default function EmployerPackagesPage() {
     }
     setIsContinuing(true);
     setErrorMessage("");
-    router.push(`/employer/payment?plan_id=${selectedPlanId}`);
+    router.push(`/employer/payment-details?plan_id=${selectedPlanId}`);
   };
 
   return (

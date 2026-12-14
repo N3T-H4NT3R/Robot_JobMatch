@@ -1,5 +1,6 @@
 import type { AvailabilityStatus, CandidateProfile } from "./candidate";
 import { professionalsService, type ProfessionalProfile } from "./professionals";
+import { resolveMediaUrl } from "./media-url";
 
 type WorkArrangement = CandidateProfile["preferredWorkArrangement"];
 export interface SearchCriteria {
@@ -23,6 +24,7 @@ export interface MatchedCandidate {
   id: string;
   userId: number;
   name: string;
+  profilePicture: string;
   role: string;
   qualification: string;
   experienceYears: number;
@@ -39,8 +41,8 @@ export interface MatchedCandidate {
   matchReasons: MatchReason[];
   isSaved: boolean;
 }
-export interface MatchingConfig { immediateAvailabilityBoost: number; highExperienceBoost: number; locationMatchBoost: number; minExperienceWeight: number; }
-export const DEFAULT_MATCHING_CONFIG: MatchingConfig = { immediateAvailabilityBoost: 20, highExperienceBoost: 15, locationMatchBoost: 15, minExperienceWeight: 1 };
+export interface MatchingConfig { immediateAvailabilityBoost: number; highExperienceBoost: number; locationMatchBoost: number; minExperienceWeight: number; filterMatchBoost: number; }
+export const DEFAULT_MATCHING_CONFIG: MatchingConfig = { immediateAvailabilityBoost: 20, highExperienceBoost: 15, locationMatchBoost: 15, minExperienceWeight: 1, filterMatchBoost: 5 };
 
 const savedIds = new Set<string>();
 const normalize = (value: string) => value.toLowerCase().replaceAll("_", " ").replaceAll("-", " ");
@@ -79,7 +81,7 @@ function mapProfile(profile: ProfessionalProfile): MatchedCandidate {
   const availability: AvailabilityStatus = profile.availability_status;
   const workArrangement: WorkArrangement = profile.employment_preference === "part_time" ? "Part-time" : profile.employment_preference === "contract" ? "Contract" : profile.employment_preference === "temporary" ? "Shift Work" : "Full-time";
   return {
-    id: String(profile.id), userId: typeof profile.user === "number" ? profile.user : profile.user.id ?? 0, name, role: category, qualification,
+    id: String(profile.id), userId: typeof profile.user === "number" ? profile.user : profile.user.id ?? 0, name, profilePicture: resolveMediaUrl(profile.profile_picture), role: category, qualification,
     age, gender: profile.gender ?? null,
     experienceYears: experience.length, location: profile.current_location,
     professionalSummary: profile.professional_summary, skills: profile.skills,
@@ -116,12 +118,31 @@ export const employerService = {
       if (criteria.workArrangement && candidate.workArrangement !== criteria.workArrangement) return false;
       return !query || [candidate.name, candidate.role, candidate.qualification, candidate.professionalSummary, candidate.location, ...candidate.skills].some((item) => normalize(item).includes(normalize(query)));
     }).map((candidate) => {
+      const searchTerms = [candidate.name, candidate.role, candidate.qualification, candidate.professionalSummary, candidate.location, ...candidate.skills].map(normalize);
+      const criteriaChecks = [
+        { active: Boolean(query), matches: searchTerms.some((item) => item.includes(normalize(query))), label: "Keyword match" },
+        { active: Boolean(criteria.category), matches: normalize(candidate.role) === normalize(criteria.category), label: "Category match" },
+        { active: Boolean(criteria.qualification), matches: normalize(candidate.qualification).includes(normalize(criteria.qualification)), label: "Qualification match" },
+        { active: Boolean(criteria.location), matches: normalize(candidate.location) === normalize(criteria.location), label: "Location match" },
+        { active: Boolean(criteria.address), matches: normalize(candidate.location).includes(normalize(criteria.address)), label: "Address match" },
+        { active: Boolean(criteria.gender), matches: candidate.gender === criteria.gender, label: "Gender match" },
+        { active: criteria.minAge !== "" || criteria.maxAge !== "", matches: candidate.age !== null && (criteria.minAge === "" || candidate.age >= criteria.minAge) && (criteria.maxAge === "" || candidate.age <= criteria.maxAge), label: "Age range match" },
+        { active: criteria.minExperience > 0, matches: candidate.experienceYears >= criteria.minExperience, label: "Experience requirement met" },
+        { active: Boolean(criteria.workArrangement), matches: candidate.workArrangement === criteria.workArrangement, label: "Work arrangement match" },
+      ].filter((check) => check.active);
+      const selectedCriteria = criteriaChecks.filter((check) => check.matches).map(({ label }) => ({ label, type: "positive" as const }));
+
       let score = 50 + candidate.experienceYears * config.minExperienceWeight;
       const reasons: MatchReason[] = [];
       if (candidate.availability === "available") { score += config.immediateAvailabilityBoost; reasons.push({ label: "Available now", type: "positive" }); }
       if (candidate.experienceYears >= 5) { score += config.highExperienceBoost; reasons.push({ label: "5+ years experience", type: "positive" }); }
-      if (criteria.location && normalize(candidate.location) === normalize(criteria.location)) { score += config.locationMatchBoost; reasons.push({ label: "Preferred location", type: "positive" }); }
-      return { ...candidate, matchScore: Math.min(score, 100), matchReasons: reasons };
+      if (criteria.location && normalize(candidate.location) === normalize(criteria.location)) { score += config.locationMatchBoost; }
+
+      if (criteriaChecks.length) {
+        reasons.unshift(...selectedCriteria);
+        score += selectedCriteria.length * config.filterMatchBoost;
+      }
+      return { ...candidate, matchScore: Math.min(Math.round(score), 100), matchReasons: reasons };
     }).sort((left, right) => right.matchScore - left.matchScore);
   },
   toggleSaveCandidate: async (id: string): Promise<{ success: boolean }> => {
