@@ -109,8 +109,28 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
   return data as T;
 }
 
+async function listPlans(): Promise<SubscriptionPlan[]> {
+  const plans: SubscriptionPlan[] = [];
+  const visited = new Set<string>();
+  let path = "plans/";
+  while (path && !visited.has(path)) {
+    visited.add(path);
+    const payload = await request<SubscriptionPlan[] | { results?: SubscriptionPlan[]; next?: string | null }>(path);
+    if (Array.isArray(payload)) {
+      plans.push(...payload);
+      break;
+    }
+    plans.push(...(payload.results ?? []));
+    if (!payload.next) break;
+    const nextUrl = new URL(payload.next, "https://pagination.invalid");
+    path = `plans/${nextUrl.search}`;
+  }
+  return plans;
+}
+
 export const subscriptionService = {
-  listPlans: () => request<SubscriptionPlan[]>("plans/"),
+  listPlans,
+  listActivePlans: async () => (await listPlans()).filter((plan) => plan.is_active),
   getPlan: (id: number) => request<SubscriptionPlan>(`plans/${id}/`),
   createPlan: (input: Omit<SubscriptionPlan, "id" | "created_at" | "updated_at">) => request<SubscriptionPlan>("plans/", "POST", input),
   updatePlan: (id: number, input: Partial<Omit<SubscriptionPlan, "id" | "created_at" | "updated_at">>) => request<SubscriptionPlan>(`plans/${id}/`, "PATCH", input),

@@ -30,7 +30,7 @@ export default function EmployerPaymentPage() {
         if (!active) return;
         setOrganizationStatus(organization.verification_status);
         if (organization.verification_status !== "verified") return;
-        const [availablePlans, availableAccounts] = await Promise.all([subscriptionService.listPlans(), subscriptionService.listPaymentAccounts()]);
+        const [availablePlans, availableAccounts] = await Promise.all([subscriptionService.listActivePlans(), subscriptionService.listPaymentAccounts()]);
         if (!active) return;
         setPlans(availablePlans);
         setAccounts(availableAccounts);

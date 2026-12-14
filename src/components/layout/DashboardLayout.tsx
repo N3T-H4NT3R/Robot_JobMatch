@@ -111,6 +111,7 @@ export function DashboardLayout({ children, role }: DashboardLayoutProps) {
       { name: "Placements", href: "/employer/placements", icon: Briefcase },
       { name: "Recruitment requests", href: "/employer/applications", icon: Briefcase },
       { name: "Interviews", href: "/employer/interviews", icon: Calendar },
+      { name: "Subscribe", href: "/employer/subscribe", icon: CreditCard },
       { name: "Subscription", href: "/employer/subscription", icon: FileText },
       { name: "Subscription usage", href: "/employer/subscription-usage", icon: FileText },
     ],

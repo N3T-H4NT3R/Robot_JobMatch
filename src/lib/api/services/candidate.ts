@@ -23,7 +23,7 @@ export interface CandidateProfile {
   employmentPreferences: string;
   availability: AvailabilityStatus;
   preferredWorkArrangement: "Full-time" | "Part-time" | "Contract" | "Shift Work";
-  documents: { name: string; type: string }[];
+  documents: { name: string; type: string; url?: string }[];
   consentGiven: boolean;
   status: VerificationStatus;
   dateOfBirth?: string;
@@ -38,9 +38,10 @@ export interface CandidateProfile {
 }
 
 const displayStatus = (status: ProfessionalProfile["verification_status"]): VerificationStatus => {
-  if (status === "pending") return "Pending Review";
-  if (status === "verified") return "Verified";
-  if (status === "rejected") return "Rejected";
+  const normalizedStatus = String(status).trim().toLowerCase();
+  if (normalizedStatus === "pending") return "Pending Review";
+  if (["verified", "approved"].includes(normalizedStatus)) return "Verified";
+  if (normalizedStatus === "rejected") return "Rejected";
   return "Unverified";
 };
 
@@ -97,6 +98,8 @@ async function toViewProfile(profile: ProfessionalProfile): Promise<CandidatePro
       : `Professional #${profile.user}`),
     phone: account?.account?.phone ?? "",
     email: account?.account?.email,
+    dateOfBirth: profile.date_of_birth,
+    gender: profile.gender,
     professionalCategory: profile.professional_category,
     qualificationLevel: level?.qualification_level ?? "",
     educationBackground: level?.title ?? "",
@@ -109,7 +112,13 @@ async function toViewProfile(profile: ProfessionalProfile): Promise<CandidatePro
     employmentPreferences: profile.employment_preference,
     availability,
     preferredWorkArrangement: profile.employment_preference === "part_time" ? "Part-time" : profile.employment_preference === "contract" ? "Contract" : profile.employment_preference === "temporary" ? "Shift Work" : "Full-time",
-    documents: [],
+    documents: [
+      { name: "Profile photo", type: "Photo", url: profile.profile_picture },
+      { name: "Professional license", type: "License", url: profile.license },
+      { name: "ID front", type: "Identification", url: profile.id_front },
+      { name: "ID back", type: "Identification", url: profile.id_back },
+      { name: "Crime clearance letter", type: "Verification", url: profile.crime_letter },
+    ].filter((document): document is { name: string; type: string; url: string } => Boolean(document.url)),
     consentGiven: profile.consent_to_data_processing,
     status: displayStatus(profile.verification_status),
     profilePhotoUrl: profile.profile_picture,

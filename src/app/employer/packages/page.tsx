@@ -25,7 +25,7 @@ export default function EmployerPackagesPage() {
         if (!active) return;
         setOrganizationStatus(organization.verification_status);
         if (organization.verification_status !== "verified") return;
-        const data = await subscriptionService.listPlans();
+        const data = await subscriptionService.listActivePlans();
         if (active) setPlans(data);
       })
       .catch((error: unknown) => { if (active) setErrorMessage(error instanceof Error ? error.message : "Could not load organization status."); })

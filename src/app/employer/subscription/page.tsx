@@ -24,7 +24,7 @@ export default function EmployerSubscriptionPage() {
   const fetchData = useCallback(async () => {
     const results = await Promise.allSettled([
       Promise.all([subscriptionService.currentSubscriptions(), subscriptionService.listPayments()]),
-      subscriptionService.listPlans(),
+      subscriptionService.listActivePlans(),
       organizationApi.getMine(),
     ]);
     const errors: string[] = [];
@@ -72,7 +72,7 @@ export default function EmployerSubscriptionPage() {
   const choosePlan = (plan: SubscriptionPlan) => {
     if (!canChoosePlan || choosingPlanId !== null) return;
     setChoosingPlanId(plan.id);
-    router.push(`/employer/payment?plan_id=${plan.id}`);
+    router.push(`/employer/subscribe?plan_id=${plan.id}`);
   };
 
   return (

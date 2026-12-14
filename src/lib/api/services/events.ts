@@ -25,11 +25,19 @@ export interface EventRegistration {
   registered_at: string;
 }
 
+interface EventListPage {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: EventRecord[];
+}
+
 export type EventInput = Pick<EventRecord, "title" | "description" | "location" | "start_date" | "end_date"> & {
   registration_deadline?: string | null;
   status?: EventRecord["status"];
 };
 
+// The app proxy forwards this to BACKEND_API_URL + "/events/" (the documented /api/v1/events/ endpoint).
 const root = "/api/events";
 const idPath = (id: number | string) => encodeURIComponent(String(id));
 
@@ -40,7 +48,10 @@ async function listAllEvents() {
 
   while (path && !visited.has(path)) {
     visited.add(path);
-    const payload = await backendApiRequest<EventRecord[] | { results?: EventRecord[]; next?: string | null }>(path);
+    const payload = await backendApiRequest<EventRecord[] | EventListPage>(path, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+    });
     if (Array.isArray(payload)) {
       events.push(...payload);
       break;

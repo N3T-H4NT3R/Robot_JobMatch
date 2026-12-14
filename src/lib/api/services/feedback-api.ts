@@ -23,6 +23,17 @@ export const feedbackApi = {
     backendApiRequest<BackendFeedback>(`${root}/submit/`, { method: "POST", ...jsonBody(input) }),
   adminList: async () => backendApiList(await backendApiRequest<BackendFeedback[] | { results?: BackendFeedback[] }>(`${root}/admin/`)),
   adminGet: (id: number | string) => backendApiRequest<BackendFeedback>(`${root}/admin/${encodeURIComponent(String(id))}/`),
-  adminUpdate: (id: number | string, input: { status?: BackendFeedback["status"]; admin_response?: string }) =>
-    backendApiRequest<BackendFeedback>(`${root}/admin/${encodeURIComponent(String(id))}/`, { method: "PATCH", ...jsonBody(input) }),
+  markReviewed: (id: number | string, admin_response = "") =>
+    backendApiRequest<BackendFeedback>(`${root}/admin/${encodeURIComponent(String(id))}/`, {
+      method: "PATCH",
+      ...jsonBody({ status: "reviewed", admin_response }),
+    }),
+  adminUpdate: (id: number | string, admin_response: string) =>
+    backendApiRequest<BackendFeedback>(`${root}/admin/${encodeURIComponent(String(id))}/`, {
+      method: "PATCH",
+      ...jsonBody({
+        admin_response,
+        status: admin_response.trim() ? "resolved" : "reviewed",
+      }),
+    }),
 };

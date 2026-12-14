@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import {
   professionalsService,
@@ -32,11 +32,15 @@ const emptyExperience: WorkExperienceInput = {
 type ProfessionalRecordsManagerProps = {
   qualifications: Qualification[];
   workExperiences: WorkExperience[];
+  activeForm: "qualification" | "experience";
+  onClose: () => void;
 };
 
 export function ProfessionalRecordsManager({
   qualifications: initialQualifications,
   workExperiences: initialExperiences,
+  activeForm,
+  onClose,
 }: ProfessionalRecordsManagerProps) {
   const [qualifications, setQualifications] = useState(initialQualifications);
   const [experiences, setExperiences] = useState(initialExperiences);
@@ -155,14 +159,17 @@ export function ProfessionalRecordsManager({
   };
 
   return (
-    <section className="space-y-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div>
-        <h2 className="text-lg font-semibold text-slate-900">Qualifications &amp; work experience</h2>
-        <p className="mt-1 text-sm text-slate-600">Manage the records used for verification and matching.</p>
+    <section className="space-y-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900">{activeForm === "qualification" ? "Add qualification" : "Add work experience"}</h2>
+          <p className="mt-1 text-sm text-slate-600">Manage the records used for verification and matching.</p>
+        </div>
+        <Button type="button" variant="outline" size="sm" aria-label="Close add form" onClick={onClose} className="shrink-0 gap-1.5"><X className="h-4 w-4" /><span className="hidden sm:inline">Close</span></Button>
       </div>
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="space-y-3">
+      <div className="mx-auto w-full max-w-2xl">
+        {activeForm === "qualification" && <div className="space-y-3">
           <h3 className="font-medium">Qualifications</h3>
           {qualifications.map((row) => (
             <article key={row.id} className="flex items-start justify-between gap-3 rounded-lg border p-3">
@@ -177,7 +184,7 @@ export function ProfessionalRecordsManager({
               </div>
             </article>
           ))}
-          <form onSubmit={saveQualification} className="space-y-2 rounded-lg border border-dashed p-3">
+          {activeForm === "qualification" && <form onSubmit={saveQualification} className="space-y-2 rounded-lg border border-dashed p-3">
             <h4 className="text-sm font-semibold">{editingQualification ? "Update qualification" : "Add qualification"}</h4>
             <select className={fieldClass} value={qualificationForm.qualification_type} onChange={(event) => setQualificationForm({ ...qualificationForm, qualification_type: event.target.value as QualificationInput["qualification_type"] })}>
               <option value="education">Education</option><option value="certification">Certification</option><option value="training">Training</option><option value="other">Other</option>
@@ -195,10 +202,10 @@ export function ProfessionalRecordsManager({
               <Button type="submit" isLoading={loading}>{editingQualification ? "Save changes" : "Add qualification"}</Button>
               {editingQualification !== null && <Button type="button" variant="outline" onClick={() => { setEditingQualification(null); setQualificationForm(emptyQualification); }}>Cancel</Button>}
             </div>
-          </form>
-        </div>
+          </form>}
+        </div>}
 
-        <div className="space-y-3">
+        {activeForm === "experience" && <div className="space-y-3">
           <h3 className="font-medium">Work experience</h3>
           {experiences.map((row) => (
             <article key={row.id} className="flex items-start justify-between gap-3 rounded-lg border p-3">
@@ -209,7 +216,7 @@ export function ProfessionalRecordsManager({
               </div>
             </article>
           ))}
-          <form onSubmit={saveExperience} className="space-y-2 rounded-lg border border-dashed p-3">
+          {activeForm === "experience" && <form onSubmit={saveExperience} className="space-y-2 rounded-lg border border-dashed p-3">
             <h4 className="text-sm font-semibold">{editingExperience ? "Update work experience" : "Add work experience"}</h4>
             <input required className={fieldClass} placeholder="Job position" value={experienceForm.job_position} onChange={(event) => setExperienceForm({ ...experienceForm, job_position: event.target.value })} />
             <input required className={fieldClass} placeholder="Organization" value={experienceForm.organization_name} onChange={(event) => setExperienceForm({ ...experienceForm, organization_name: event.target.value })} />
@@ -231,8 +238,8 @@ export function ProfessionalRecordsManager({
               <Button type="submit" isLoading={loading}>{editingExperience ? "Save changes" : "Add experience"}</Button>
               {editingExperience !== null && <Button type="button" variant="outline" onClick={() => { setEditingExperience(null); setExperienceForm(emptyExperience); setExperienceLetterInputKey((key) => key + 1); }}>Cancel</Button>}
             </div>
-          </form>
-        </div>
+          </form>}
+        </div>}
       </div>
     </section>
   );

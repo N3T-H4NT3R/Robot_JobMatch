@@ -1,5 +1,6 @@
 import { organizationApi } from "./organization";
 import { professionalsService } from "./professionals";
+import { BackendApiError } from "./backend-request";
 
 export type AccountImageRole = "candidate" | "employer";
 
@@ -14,7 +15,15 @@ function resolveImageUrl(value: string): string {
 
 export async function getAccountImage(role: AccountImageRole): Promise<string> {
   if (role === "candidate") {
-    return resolveImageUrl((await professionalsService.myProfile()).profile_picture ?? "");
+    try {
+      return resolveImageUrl((await professionalsService.myProfile()).profile_picture ?? "");
+    } catch (error) {
+      // A new candidate has no profile image until they complete onboarding.
+      if (error instanceof BackendApiError && /must create your professional profile first/i.test(error.message)) {
+        return "";
+      }
+      throw error;
+    }
   }
   return resolveImageUrl((await organizationApi.getMine()).organazation_logo ?? "");
 }

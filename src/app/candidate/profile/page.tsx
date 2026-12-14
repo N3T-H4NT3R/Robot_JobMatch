@@ -1,19 +1,28 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import type { FormEvent } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
 import { ProfessionalRecordsManager } from "@/components/professionals/ProfessionalRecordsManager";
 import { candidateService, CandidateProfile, AvailabilityStatus } from "@/lib/api/services/candidate";
-import { User, FileText, CheckCircle2, Clock, AlertCircle, Edit3, Briefcase } from "lucide-react";
+import { professionalsService, type ProfessionalProfile } from "@/lib/api/services/professionals";
+import { User, CheckCircle2, Clock, AlertCircle, Edit3, Briefcase } from "lucide-react";
 import { toast } from "react-toastify";
+import { BackendApiError } from "@/lib/api/services/backend-request";
+import Link from "next/link";
 
 export default function CandidateProfilePage() {
   const [profile, setProfile] = useState<CandidateProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [needsProfile, setNeedsProfile] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [isUpdatingAvailability, setIsUpdatingAvailability] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [profileDraft, setProfileDraft] = useState({ professionalCategory: "", professionalSummary: "", currentLocation: "", preferredLocation: "", preferredWorkArrangement: "Full-time" as CandidateProfile["preferredWorkArrangement"] });
+  const [recordsMode, setRecordsMode] = useState<"qualification" | "experience" | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -22,11 +31,18 @@ export default function CandidateProfilePage() {
       setLoadError("");
       try {
         const data = await candidateService.getMyProfile();
-        if (active) setProfile(data);
-      } catch (error) {
-        console.error(error);
         if (active) {
-          setLoadError(error instanceof Error ? error.message : "We could not load your profile. Please try again.");
+          setProfile(data);
+          setNeedsProfile(false);
+        }
+      } catch (error) {
+        if (active) {
+          if (error instanceof BackendApiError && /must create your professional profile first/i.test(error.message)) {
+            setNeedsProfile(true);
+          } else {
+            console.error(error);
+            setLoadError(error instanceof Error ? error.message : "We could not load your profile. Please try again.");
+          }
         }
       } finally {
         if (active) setIsLoading(false);
@@ -49,6 +65,51 @@ export default function CandidateProfilePage() {
     }
   };
 
+  const closeRecords = async () => {
+    try {
+      setProfile(await candidateService.getMyProfile());
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not refresh your records.");
+    } finally {
+      setRecordsMode(null);
+    }
+  };
+
+  const startEditing = () => {
+    if (!profile) return;
+    setProfileDraft({
+      professionalCategory: profile.professionalCategory,
+      professionalSummary: profile.professionalSummary,
+      currentLocation: profile.currentLocation,
+      preferredLocation: profile.preferredLocation,
+      preferredWorkArrangement: profile.preferredWorkArrangement,
+    });
+    setIsEditing(true);
+  };
+
+  const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setIsSavingProfile(true);
+    try {
+      const category = /nurse/i.test(profileDraft.professionalCategory) ? "nurse" : /midwife/i.test(profileDraft.professionalCategory) ? "midwife" : /caregiver/i.test(profileDraft.professionalCategory) ? "caregiver" : "other";
+      const employmentPreference = profileDraft.preferredWorkArrangement === "Part-time" ? "part_time" : profileDraft.preferredWorkArrangement === "Contract" ? "contract" : profileDraft.preferredWorkArrangement === "Shift Work" ? "temporary" : "full_time";
+      await professionalsService.patchMyProfile({
+        professional_category: category as ProfessionalProfile["professional_category"],
+        professional_summary: profileDraft.professionalSummary,
+        current_location: profileDraft.currentLocation,
+        preferred_location: profileDraft.preferredLocation,
+        employment_preference: employmentPreference,
+      });
+      setProfile(await candidateService.getMyProfile());
+      setIsEditing(false);
+      toast.success("Profile updated.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update your profile.");
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <DashboardLayout role="candidate">
@@ -56,6 +117,18 @@ export default function CandidateProfilePage() {
           <div className="h-8 bg-slate-200 rounded w-1/3"></div>
           <div className="h-64 bg-slate-200 rounded-xl"></div>
         </div>
+      </DashboardLayout>
+    );
+  }
+
+  if (needsProfile) {
+    return (
+      <DashboardLayout role="candidate">
+        <section className="mx-auto max-w-2xl rounded-xl border border-primary-200 bg-white p-6 shadow-sm">
+          <h1 className="text-xl font-semibold text-slate-900">Create your professional profile</h1>
+          <p className="mt-2 text-sm text-slate-600">Complete your profile and submit your credentials to access your professional account.</p>
+          <Link href="/candidate/onboarding" className="mt-5 inline-flex rounded-lg bg-primary-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-800">Create profile</Link>
+        </section>
       </DashboardLayout>
     );
   }
@@ -74,23 +147,28 @@ export default function CandidateProfilePage() {
 
   return (
     <DashboardLayout role="candidate">
-      <div className="max-w-4xl mx-auto space-y-6">
+      <div className="mx-auto w-full max-w-5xl space-y-5 sm:space-y-6">
         
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">My Profile</h1>
-            <p className="text-slate-500 text-sm mt-1">Manage your professional information and availability.</p>
+        <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <div className="flex min-w-0 items-center gap-4">
+            <div aria-label={profile.profilePhotoUrl ? "Profile photo" : "Profile initials"} role="img" style={profile.profilePhotoUrl ? { backgroundImage: `url("${profile.profilePhotoUrl}")` } : undefined} className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-primary-50 bg-cover bg-center text-lg font-bold text-primary-700 sm:h-16 sm:w-16">
+              {!profile.profilePhotoUrl && (profile.fullName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase() || "C")}
+            </div>
+            <div className="min-w-0">
+              <h1 className="truncate text-xl font-bold text-slate-900 sm:text-2xl">{profile.fullName}</h1>
+              <p className="mt-1 text-sm text-slate-500">{profile.professionalCategory || "Professional"} · Candidate profile</p>
+            </div>
           </div>
-          <Button variant="outline" className="gap-2"><Edit3 className="w-4 h-4" /> Edit Profile</Button>
+          <Button type="button" variant="outline" className="w-full gap-2 sm:w-auto" onClick={() => isEditing ? setIsEditing(false) : startEditing()}><Edit3 className="h-4 w-4" /> {isEditing ? "Cancel editing" : "Edit Profile"}</Button>
         </div>
 
         {/* Verification Status Banner */}
-        <div className={`p-4 rounded-xl border flex items-start gap-4 ${
+        <div className={`flex items-start gap-3 rounded-2xl border p-4 sm:gap-4 sm:p-5 ${
           profile.status === "Verified" ? "bg-emerald-50 border-emerald-200" : 
           profile.status === "Rejected" ? "bg-red-50 border-red-200" : "bg-amber-50 border-amber-200"
         }`}>
-          <div className={`p-2 rounded-full ${
+          <div className={`shrink-0 rounded-full p-2 ${
             profile.status === "Verified" ? "bg-emerald-100 text-emerald-600" : 
             profile.status === "Rejected" ? "bg-red-100 text-red-600" : "bg-amber-100 text-amber-600"
           }`}>
@@ -115,94 +193,106 @@ export default function CandidateProfilePage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="space-y-4 sm:space-y-5">
           {/* Main Info */}
-          <div className="md:col-span-2 space-y-6">
-            <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
-              <h2 className="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2">
-                <User className="w-5 h-5 text-primary-600" /> Personal & Professional Info
+          <div className="space-y-4 sm:space-y-5">
+            {isEditing ? <form onSubmit={saveProfile} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+              <h2 className="text-lg font-semibold text-slate-900">Edit professional information</h2>
+              <label className="block text-sm font-medium text-slate-700">Professional Category
+                <select value={profileDraft.professionalCategory} onChange={(event) => setProfileDraft((draft) => ({ ...draft, professionalCategory: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
+                  <option value="nurse">Registered Nurse</option><option value="midwife">Midwife</option><option value="caregiver">Caregiver</option><option value="other">Other</option>
+                </select>
+              </label>
+              <label className="block text-sm font-medium text-slate-700">Professional Summary (optional)
+                <textarea rows={4} value={profileDraft.professionalSummary} onChange={(event) => setProfileDraft((draft) => ({ ...draft, professionalSummary: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+              </label>
+              <label className="block text-sm font-medium text-slate-700">Current Location
+                <input value={profileDraft.currentLocation} onChange={(event) => setProfileDraft((draft) => ({ ...draft, currentLocation: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+              </label>
+              <label className="block text-sm font-medium text-slate-700">Preferred Location (optional)
+                <input value={profileDraft.preferredLocation} onChange={(event) => setProfileDraft((draft) => ({ ...draft, preferredLocation: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+              </label>
+              <label className="block text-sm font-medium text-slate-700">Work Arrangement
+                <select value={profileDraft.preferredWorkArrangement} onChange={(event) => setProfileDraft((draft) => ({ ...draft, preferredWorkArrangement: event.target.value as CandidateProfile["preferredWorkArrangement"] }))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
+                  <option>Full-time</option><option>Part-time</option><option>Contract</option><option>Shift Work</option>
+                </select>
+              </label>
+              <Button type="submit" isLoading={isSavingProfile}>Save changes</Button>
+            </form> : <>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+              <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-slate-900">
+                <User className="h-5 w-5 text-primary-600" /> Personal &amp; contact information
               </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-6 text-sm">
+              <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
                 <div>
-                  <p className="text-slate-500 mb-1">Full Name</p>
-                  <p className="font-medium text-slate-900">{profile.fullName}</p>
-                </div>
-                <div>
-                  <p className="text-slate-500 mb-1">Professional Category</p>
-                  <p className="font-medium text-slate-900">{profile.professionalCategory}</p>
+                  <dt className="text-slate-500">Full name</dt><dd className="mt-1 break-words font-medium text-slate-900">{profile.fullName || "Not provided"}</dd>
                 </div>
                 <div>
-                  <p className="text-slate-500 mb-1">Qualification</p>
-                  <p className="font-medium text-slate-900">{profile.qualificationLevel}</p>
+                  <dt className="text-slate-500">Email address</dt><dd className="mt-1 break-all font-medium text-slate-900">{profile.email || "Not provided"}</dd>
                 </div>
-                <div className="col-span-1 sm:col-span-2">
-                  <p className="text-slate-500 mb-1">Professional Summary</p>
-                  <p className="text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-100 italic">&quot;{profile.professionalSummary}&quot;</p>
+                <div>
+                  <dt className="text-slate-500">Phone number</dt><dd className="mt-1 font-medium text-slate-900">{profile.phone || "Not provided"}</dd>
                 </div>
-              </div>
+                <div>
+                  <dt className="text-slate-500">Date of birth</dt><dd className="mt-1 font-medium text-slate-900">{profile.dateOfBirth || "Not provided"}</dd>
+                </div>
+                <div><dt className="text-slate-500">Gender</dt><dd className="mt-1 font-medium capitalize text-slate-900">{profile.gender || "Not provided"}</dd></div>
+                <div><dt className="text-slate-500">Current location</dt><dd className="mt-1 font-medium text-slate-900">{profile.currentLocation || "Not provided"}</dd></div>
+              </dl>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
-              <h2 className="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2">
-                <Briefcase className="w-5 h-5 text-primary-600" /> Employment Preferences
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+              <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-slate-900">
+                <Briefcase className="h-5 w-5 text-primary-600" /> Professional information
               </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-6 text-sm">
-                <div>
-                  <p className="text-slate-500 mb-1">Preferred Location</p>
-                  <p className="font-medium text-slate-900">{profile.preferredLocation}</p>
-                </div>
-                <div>
-                  <p className="text-slate-500 mb-1">Work Arrangement</p>
-                  <p className="font-medium text-slate-900">{profile.preferredWorkArrangement}</p>
-                </div>
-                <div className="col-span-1 sm:col-span-2">
-                  <p className="text-slate-500 mb-1">Notes</p>
-                  <p className="text-slate-700">{profile.employmentPreferences}</p>
-                </div>
-              </div>
+              <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+                <div><dt className="text-slate-500">Category</dt><dd className="mt-1 font-medium text-slate-900">{profile.professionalCategory === "nurse" ? "Registered Nurse" : profile.professionalCategory === "midwife" ? "Midwife" : profile.professionalCategory === "caregiver" ? "Caregiver" : profile.professionalCategory || "Not provided"}</dd></div>
+                <div><dt className="text-slate-500">Qualification level</dt><dd className="mt-1 font-medium capitalize text-slate-900">{profile.qualificationLevel || "Not provided"}</dd></div>
+                <div><dt className="text-slate-500">Education</dt><dd className="mt-1 font-medium text-slate-900">{profile.educationBackground || "Not provided"}</dd></div>
+                <div><dt className="text-slate-500">Institution</dt><dd className="mt-1 font-medium text-slate-900">{profile.qualifications?.find((item) => item.qualification_type === "education")?.institution || "Not provided"}</dd></div>
+                <div className="sm:col-span-2"><dt className="text-slate-500">Professional summary</dt><dd className="mt-1 whitespace-pre-wrap text-slate-800">{profile.professionalSummary || "No summary provided."}</dd></div>
+                <div className="sm:col-span-2"><dt className="text-slate-500">Skills</dt><dd className="mt-2 flex flex-wrap gap-2">{profile.skills.length ? profile.skills.map((skill) => <span key={skill} className="rounded-full bg-primary-50 px-3 py-1 text-xs font-medium text-primary-800">{skill}</span>) : <span className="text-slate-500">No skills added.</span>}</dd></div>
+                <div className="sm:col-span-2"><dt className="text-slate-500">Certifications</dt><dd className="mt-1 text-slate-800">{profile.certifications || "None listed"}</dd></div>
+                <div className="sm:col-span-2"><dt className="text-slate-500">Previous employment</dt><dd className="mt-1 text-slate-800">{profile.previousEmployment || "None listed"}</dd></div>
+                <div className="sm:col-span-2"><dt className="text-slate-500">Uploaded verification files</dt><dd className="mt-2 flex flex-wrap gap-2">{profile.documents.length ? profile.documents.map((document) => document.url ? <a key={document.name} href={document.url} target="_blank" rel="noreferrer" className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-primary-700 hover:border-primary-300 hover:bg-primary-50">{document.name}</a> : <span key={document.name} className="text-xs text-slate-600">{document.name}</span>) : <span className="text-slate-500">No files uploaded.</span>}</dd></div>
+              </dl>
             </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+              <h2 className="mb-4 text-lg font-semibold text-slate-900">Employment preferences</h2>
+              <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+                <div><dt className="text-slate-500">Preferred location</dt><dd className="mt-1 font-medium text-slate-900">{profile.preferredLocation || "No preference"}</dd></div>
+                <div><dt className="text-slate-500">Work arrangement</dt><dd className="mt-1 font-medium text-slate-900">{profile.preferredWorkArrangement}</dd></div>
+                <div><dt className="text-slate-500">Availability</dt><dd className="mt-1"><select aria-label="Current availability" value={profile.availability} onChange={(event) => void handleAvailabilityChange(event.target.value as AvailabilityStatus)} disabled={isUpdatingAvailability} className="w-full max-w-xs rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm capitalize text-slate-900"> <option value="available">Available</option><option value="unavailable">Unavailable</option><option value="employed">Employed</option></select>{isUpdatingAvailability && <span className="ml-2 text-xs text-primary-600">Saving…</span>}</dd></div>
+                <div><dt className="text-slate-500">Employment preference</dt><dd className="mt-1 font-medium text-slate-900">{profile.employmentPreferences.replaceAll("_", " ")}</dd></div>
+              </dl>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                <h2 className="mb-3 font-semibold text-slate-900">Qualifications &amp; certificates</h2>
+                {profile.qualifications?.length ? <ul className="space-y-3">{profile.qualifications.map((item) => <li key={item.id} className="rounded-xl bg-slate-50 p-3 text-sm"><p className="font-medium text-slate-900">{item.title}</p><p className="mt-1 text-slate-600">{[item.institution, item.qualification_level].filter(Boolean).join(" · ") || item.qualification_type}</p>{item.document_file && <a href={item.document_file} target="_blank" rel="noreferrer" className="mt-2 inline-block text-primary-700 underline">Open document</a>}</li>)}</ul> : <p className="text-sm text-slate-500">No qualifications added.</p>}
+              </section>
+              <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                <h2 className="mb-3 font-semibold text-slate-900">Work experience</h2>
+                {profile.workExperiences?.length ? <ul className="space-y-3">{profile.workExperiences.map((item) => <li key={item.id} className="rounded-xl bg-slate-50 p-3 text-sm"><p className="font-medium text-slate-900">{item.job_position}</p><p className="mt-1 text-slate-600">{item.organization_name} · {item.location || "Location not provided"}</p><p className="mt-1 text-xs text-slate-500">{item.start_date} – {item.is_current ? "Present" : item.end_date || "End date not provided"}</p>{item.experience_letter && <a href={item.experience_letter} target="_blank" rel="noreferrer" className="mt-2 inline-block text-primary-700 underline">Open experience letter</a>}</li>)}</ul> : <p className="text-sm text-slate-500">No work experience added.</p>}
+              </section>
+            </div>
+            </>}
           </div>
 
-          {/* Sidebar: Availability & Docs */}
-          <div className="space-y-6">
-            <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
-              <h3 className="font-semibold text-slate-900 mb-3 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-primary-600" /> Current Availability
-              </h3>
-              <select 
-                value={profile.availability}
-                onChange={(e) => handleAvailabilityChange(e.target.value as AvailabilityStatus)}
-                disabled={isUpdatingAvailability}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-primary-500 text-sm mb-2"
-              >
-                <option value="available">Available</option>
-                <option value="unavailable">Unavailable</option>
-                <option value="employed">Employed</option>
-              </select>
-              {isUpdatingAvailability && <p className="text-xs text-primary-600">Updating...</p>}
-              <p className="text-xs text-slate-500 mt-2">Employers use this to filter candidates.</p>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
-              <h3 className="font-semibold text-slate-900 mb-3">My Documents</h3>
-              <div className="space-y-2">
-                {profile.documents.map((doc, i) => (
-                  <div key={i} className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg border border-slate-100">
-                    <FileText className="w-5 h-5 text-primary-500" />
-                    <div className="overflow-hidden">
-                      <p className="text-sm font-medium text-slate-900 truncate">{doc.name}</p>
-                      <p className="text-xs text-emerald-600 flex items-center gap-1 mt-0.5">
-                        <CheckCircle2 className="w-3 h-3" /> Verified
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <Button variant="outline" size="sm" className="w-full mt-3">Upload New Document</Button>
-            </div>
-          </div>
         </div>
-        <ProfessionalRecordsManager qualifications={profile.qualifications ?? []} workExperiences={profile.workExperiences ?? []} />
+        {!recordsMode && <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
+          <div>
+            <h2 className="font-semibold text-slate-900">Qualifications &amp; work experience</h2>
+            <p className="mt-1 text-sm text-slate-600">View and manage the records used for verification and matching.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" onClick={() => setRecordsMode("qualification")}>Add qualification</Button>
+            <Button type="button" variant="outline" onClick={() => setRecordsMode("experience")}>Add experience</Button>
+          </div>
+        </section>}
+        {recordsMode && <ProfessionalRecordsManager key={recordsMode} qualifications={profile.qualifications ?? []} workExperiences={profile.workExperiences ?? []} activeForm={recordsMode} onClose={() => void closeRecords()} />}
       </div>
     </DashboardLayout>
   );
