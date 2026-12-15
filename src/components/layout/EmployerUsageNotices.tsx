@@ -48,7 +48,7 @@ export function EmployerUsageNotices() {
     return () => { active = false; };
   }, []);
 
-  const notices: Array<UsageNotice | null> = [
+  const notices = [
     daysRemaining !== null && daysRemaining < 31 ? {
       id: "subscription-days",
       href: "/employer/subscription",
@@ -65,13 +65,14 @@ export function EmployerUsageNotices() {
       value: `${hiringRemaining} ${hiringRemaining === 1 ? "slot" : "slots"} remaining`,
       tone: "orange",
     } : null,
-  ].filter((notice): notice is UsageNotice => notice !== null && !dismissed.includes(notice.id));
+  ].filter((notice): notice is UsageNotice => notice !== null);
+  const visibleNotices = notices.filter((notice) => !dismissed.includes(notice.id));
 
-  if (notices.length === 0) return null;
+  if (visibleNotices.length === 0) return null;
 
   return (
     <aside aria-label="Subscription notices" className="fixed right-3 top-[4.75rem] z-30 flex w-[calc(100vw-1.5rem)] max-w-sm flex-col gap-2 sm:right-5 sm:top-20">
-      {notices.map(({ id, href, icon: Icon, label, value, tone }, index) => (
+      {visibleNotices.map(({ id, href, icon: Icon, label, value, tone }, index) => (
         <div key={id} className={`usage-notice-enter grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-2xl border bg-white/95 p-3 shadow-xl shadow-slate-900/10 backdrop-blur ${tone === "amber" ? "border-amber-200" : "border-orange-200"}`} style={{ animationDelay: `${index * 90}ms` }}>
           <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${tone === "amber" ? "bg-amber-50 text-amber-700" : "bg-orange-50 text-orange-700"}`}><Icon className="h-5 w-5" /></span>
           <div className="min-w-0"><p className="truncate text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</p><p className="truncate text-sm font-semibold text-slate-900">{value}</p></div>

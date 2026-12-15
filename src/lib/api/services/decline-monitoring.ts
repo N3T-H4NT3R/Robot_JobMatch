@@ -25,6 +25,7 @@ function mapRejectionsToCandidates(rejections: CandidateRejection[]): FlaggedCan
       new Date(right.rejection_date).getTime() - new Date(left.rejection_date).getTime(),
     );
     const declineCount = Math.max(rows.length, ...rows.map((row) => row.reject_count_after));
+    const flagStatus: FlaggedCandidate["flagStatus"] = declineCount > DECLINE_THRESHOLD ? "Flagged" : "None";
     return {
       id,
       name: rows[0].professional_name || `Professional #${id}`,
@@ -36,7 +37,7 @@ function mapRejectionsToCandidates(rejections: CandidateRejection[]): FlaggedCan
         reason: row.reason ?? "No reason provided.",
         date: row.rejection_date,
       })),
-      flagStatus: declineCount > DECLINE_THRESHOLD ? "Flagged" : "None",
+      flagStatus,
     };
   }).sort((left, right) => right.declineCount - left.declineCount);
 }
