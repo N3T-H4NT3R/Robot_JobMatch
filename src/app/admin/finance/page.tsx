@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
+import { useAppDialog } from "@/components/ui/useAppDialog";
+import { toast } from "react-toastify";
 import { subscriptionService, splitPlanDescription, SUB_DESCRIPTION_SEPARATOR, type PaymentAccount, type PaymentTransaction, type SubscriptionPlan } from "@/lib/api/services/subscription";
 
 type PlanDraft = {
@@ -38,6 +40,7 @@ export default function AdminFinancePage() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const { confirm, prompt, dialog } = useAppDialog();
 
   const fetchData = useCallback(async () => {
     try {
@@ -161,13 +164,14 @@ export default function AdminFinancePage() {
   };
 
   const deletePlan = async (plan: SubscriptionPlan) => {
-    if (!window.confirm(`Delete the ${plan.name} plan?`)) return;
+    if (!await confirm({ title: "Delete subscription plan", description: `Delete the ${plan.name} plan? This action cannot be undone.`, confirmLabel: "Delete plan", danger: true })) return;
     setBusyId(plan.id);
     setErrorMessage("");
     try {
       await subscriptionService.deletePlan(plan.id);
       setPlans((rows) => rows.filter((item) => item.id !== plan.id));
-      setSuccessMessage(`${plan.name} plan deleted.`);
+      setSuccessMessage("");
+      toast.success(`${plan.name} plan deleted.`);
     } catch (error) { setErrorMessage(error instanceof Error ? error.message : "Could not delete plan."); }
     finally { setBusyId(null); }
   };
@@ -201,23 +205,23 @@ export default function AdminFinancePage() {
   };
 
   const deleteAccount = async (account: PaymentAccount) => {
-    if (!window.confirm(`Delete ${account.provider_name} payment account?`)) return;
+    if (!await confirm({ title: "Delete payment account", description: `Delete ${account.provider_name} payment account? This action cannot be undone.`, confirmLabel: "Delete account", danger: true })) return;
     setBusyId(account.id);
     setErrorMessage("");
     try {
       await subscriptionService.deleteAdminPaymentAccount(account.id);
       setAccounts((rows) => rows.filter((item) => item.id !== account.id));
       if (editingAccountId === account.id) { setEditingAccountId(null); setAccountDraft(EMPTY_ACCOUNT); }
-      setSuccessMessage("Payment account deleted.");
+      setSuccessMessage("");
+      toast.success("Payment account deleted.");
     } catch (error) { setErrorMessage(error instanceof Error ? error.message : "Could not delete payment account."); }
     finally { setBusyId(null); }
   };
 
   const reviewPayment = async (payment: PaymentTransaction, action: "approve" | "reject") => {
-    const promptResult = window.prompt(action === "approve" ? "Optional verification note (Cancel to stop):" : "Enter a reason for rejecting this payment:");
+    const promptResult = await prompt({ title: action === "approve" ? "Approve payment" : "Reject payment", description: action === "approve" ? "Add an optional verification note for this payment." : "Provide a reason for rejecting this payment.", inputLabel: action === "approve" ? "Verification note (optional)" : "Rejection reason", inputPlaceholder: action === "approve" ? "Enter a note" : "Enter a reason", required: action === "reject", confirmLabel: action === "approve" ? "Approve payment" : "Reject payment", danger: action === "reject" });
     if (promptResult === null) return;
     const note = promptResult;
-    if (action === "reject" && !note.trim()) return;
     setBusyId(payment.id);
     setErrorMessage("");
     setSuccessMessage("");
@@ -225,7 +229,8 @@ export default function AdminFinancePage() {
       if (action === "approve") await subscriptionService.approvePayment(payment.id, note.trim());
       else await subscriptionService.rejectPayment(payment.id, note.trim());
       setPending((rows) => rows.filter((row) => row.id !== payment.id));
-      setSuccessMessage(action === "approve" ? "Payment approved and subscription activated." : "Payment rejected.");
+      setSuccessMessage("");
+      toast.success(action === "approve" ? "Payment approved and subscription activated." : "Payment rejected.");
     } catch (error) { setErrorMessage(error instanceof Error ? error.message : `Could not ${action} payment.`); }
     finally { setBusyId(null); }
   };
@@ -234,6 +239,7 @@ export default function AdminFinancePage() {
     <DashboardLayout role="admin">
       <div className="space-y-7">
         <header className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-bold text-slate-900">Subscriptions & payments</h1><p className="mt-1 text-sm text-slate-600">Manage subscription plans and payment accounts, then review organization payment submissions.</p></div><Button type="button" variant="outline" onClick={loadData} isLoading={loading}>Refresh</Button></header>
+        {dialog}
         {errorMessage && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{errorMessage}</p>}
         {successMessage && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{successMessage}</p>}
         {loading ? <p role="status" className="py-6 text-sm text-slate-600">Loading subscription administration...</p> : <>

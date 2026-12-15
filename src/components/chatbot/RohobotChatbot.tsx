@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "react-toastify";
 
 // =====================================================
 // TYPES
@@ -324,11 +325,9 @@ export default function RohobotChatbot() {
         error instanceof DOMException &&
         error.name === "AbortError"
       ) {
-        alert("Voice generation timed out. Please try again.");
+        toast.error("Voice generation timed out. Please try again.");
       } else {
-        alert(
-          "Unable to play the voice response. Please try again."
-        );
+        toast.error("Unable to play the voice response. Please try again.");
       }
     } finally {
       window.clearTimeout(timeout);

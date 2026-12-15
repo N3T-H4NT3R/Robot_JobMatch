@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
+import { useAppDialog } from "@/components/ui/useAppDialog";
+import { toast } from "react-toastify";
 import { organizationApi, type AdminOrganization, type OrganizationDocument, type VerificationStatus } from "@/lib/api/services/organization";
 
 export default function AdminOrganizationsPage() {
@@ -12,6 +14,7 @@ export default function AdminOrganizationsPage() {
   const [busyKey, setBusyKey] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const { confirm, dialog } = useAppDialog();
 
   useEffect(() => {
     let active = true;
@@ -45,7 +48,7 @@ export default function AdminOrganizationsPage() {
 
   const reviewOrganization = async (organization: AdminOrganization, verification_status: VerificationStatus) => {
     const action = verification_status === "verified" ? "verify" : "reject";
-    if (!window.confirm(`${action === "verify" ? "Verify" : "Reject"} ${organization.organization_name}?`)) return;
+    if (!await confirm({ title: `${action === "verify" ? "Verify" : "Reject"} organization`, description: `${action === "verify" ? "Verify" : "Reject"} ${organization.organization_name}?`, confirmLabel: action === "verify" ? "Verify organization" : "Reject organization", danger: action === "reject" })) return;
     setBusyKey(`organization-${organization.id}`);
     setErrorMessage("");
     setSuccessMessage("");
@@ -53,21 +56,23 @@ export default function AdminOrganizationsPage() {
       await organizationApi.verifyOrganization(organization.id, verification_status);
       setOrganizations((rows) => rows.map((item) => item.id === organization.id ? { ...item, verification_status } : item));
       setSelectedOrganization((current) => current?.id === organization.id ? { ...current, verification_status } : current);
-      setSuccessMessage(`Organization ${action}ed.`);
+      setSuccessMessage("");
+      toast.success(`Organization ${action}ed.`);
     } catch (error) { setErrorMessage(error instanceof Error ? error.message : `Could not ${action} organization.`); }
     finally { setBusyKey(""); }
   };
 
   const reviewDocument = async (document: OrganizationDocument, verification_status: VerificationStatus) => {
     const action = verification_status === "verified" ? "verify" : "reject";
-    if (!window.confirm(`${action === "verify" ? "Verify" : "Reject"} this ${document.document_type.replaceAll("_", " ")} document?`)) return;
+    if (!await confirm({ title: `${action === "verify" ? "Verify" : "Reject"} document`, description: `${action === "verify" ? "Verify" : "Reject"} this ${document.document_type.replaceAll("_", " ")} document?`, confirmLabel: action === "verify" ? "Verify document" : "Reject document", danger: action === "reject" })) return;
     setBusyKey(`document-${document.id}`);
     setErrorMessage("");
     setSuccessMessage("");
     try {
       await organizationApi.verifyDocument(document.id, verification_status);
       setSelectedOrganization((current) => current ? { ...current, documents: current.documents.map((item) => item.id === document.id ? { ...item, verification_status } : item) } : current);
-      setSuccessMessage(`Document ${action}ed.`);
+      setSuccessMessage("");
+      toast.success(`Document ${action}ed.`);
     } catch (error) { setErrorMessage(error instanceof Error ? error.message : `Could not ${action} document.`); }
     finally { setBusyKey(""); }
   };
@@ -76,6 +81,7 @@ export default function AdminOrganizationsPage() {
     <DashboardLayout role="admin">
       <div className="space-y-7">
         <header className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-bold text-slate-900">Organization verification</h1><p className="mt-1 text-sm text-slate-600">Review organization profiles and their uploaded documents.</p></div><Button type="button" variant="outline" isLoading={loading} onClick={refresh}>Refresh</Button></header>
+        {dialog}
         {errorMessage && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{errorMessage}</p>}
         {successMessage && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{successMessage}</p>}
         {loading ? <p role="status" className="py-8 text-sm text-slate-600">Loading organizations and documents...</p> : <>

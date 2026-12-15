@@ -1,90 +1,107 @@
 "use client";
-import { daysFromNow } from "@/lib/date";
-import { useState, useEffect } from "react";
+
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
+import { recruitmentService, type JobApplication } from "@/lib/api/services/recruitment";
+import { todayISO } from "@/lib/date";
+import { toast } from "react-toastify";
 import {
-  interviewService,
-  InterviewRequest,
-} from "@/lib/api/services/interview";
-import {
-  Calendar,
-  Clock,
-  MapPin,
-  Building2,
-  Check,
-  X,
-  FileText,
-  CheckCircle2,
-  XCircle,
-  RefreshCw,
   AlertCircle,
+  Building2,
+  Calendar,
+  Check,
+  CheckCircle2,
+  Clock,
+  FileText,
+  MapPin,
+  RefreshCw,
+  X,
+  XCircle,
 } from "lucide-react";
 
+function formatDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
+}
+
 export default function CandidateInterviewsPage() {
-  const [interviews, setInterviews] = useState<InterviewRequest[]>([]);
+  const [interviews, setInterviews] = useState<JobApplication[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [processingId, setProcessingId] = useState<string | null>(null);
-  // decline modal state
-  const [declineId, setDeclineId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [processingId, setProcessingId] = useState<number | null>(null);
+  const [declineId, setDeclineId] = useState<number | null>(null);
   const [declineReason, setDeclineReason] = useState("");
-  // Reschedule Modal State
-  const [rescheduleId, setRescheduleId] = useState<string | null>(null);
+  const [rescheduleId, setRescheduleId] = useState<number | null>(null);
   const [rescheduleReason, setRescheduleReason] = useState("");
   const [proposedDate, setProposedDate] = useState("");
 
-  const fetchInterviews = async () => {
-    setIsLoading(true);
-    const data = await interviewService.getCandidateInterviews();
-    setInterviews(data);
-    setIsLoading(false);
-  };
+  const loadInterviews = useCallback(async () => {
+    const applications = await recruitmentService.professionalApplications();
+    setInterviews(applications.filter((application) => application.request_type === "interview" || application.request_type === "reschedule_requested"));
+  }, []);
 
   useEffect(() => {
     let active = true;
-    interviewService.getCandidateInterviews().then((data) => {
-      if (!active) return;
-      setInterviews(data);
-      setIsLoading(false);
-    }).catch((error: unknown) => {
-      if (!active) return;
-      console.error("Failed to load candidate interviews.", error);
-      setIsLoading(false);
-    });
-
-    return () => {
-      active = false;
-    };
+    recruitmentService.professionalApplications()
+      .then((applications) => {
+        if (active) setInterviews(applications.filter((application) => application.request_type === "interview" || application.request_type === "reschedule_requested"));
+      })
+      .catch((reason: unknown) => {
+        if (active) setError(reason instanceof Error ? reason.message : "Could not load your interviews.");
+      })
+      .finally(() => { if (active) setIsLoading(false); });
+    return () => { active = false; };
   }, []);
 
-  const handleRespond = async (id: string, status: "Accepted" | "Declined") => {
+  const respond = async (id: number, action: "accepted" | "declined", reason?: string) => {
     setProcessingId(id);
-    await interviewService.respondToInterview(id, status);
-    await fetchInterviews();
-    setProcessingId(null);
+    setError("");
+    try {
+      await recruitmentService.respond(id, { action, ...(reason ? { reason } : {}) });
+      toast.success(action === "accepted" ? "Interview invitation accepted." : "Interview invitation declined.");
+      setDeclineId(null);
+      setDeclineReason("");
+      await loadInterviews();
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : "Could not update the interview invitation.";
+      setError(message);
+      toast.error(message);
+    } finally {
+      setProcessingId(null);
+    }
   };
 
-  const handleRescheduleSubmit = async () => {
-    if (!rescheduleId || !rescheduleReason || !proposedDate) return;
+  const requestReschedule = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (rescheduleId === null) return;
     setProcessingId(rescheduleId);
-    await interviewService.requestReschedule(
-      rescheduleId,
-      rescheduleReason,
-      proposedDate,
-    );
-    await fetchInterviews();
-    setRescheduleId(null);
-    setRescheduleReason("");
-    setProposedDate("");
-    setProcessingId(null);
+    setError("");
+    try {
+      await recruitmentService.requestReschedule(rescheduleId, {
+        reason: rescheduleReason.trim(),
+        proposed_interview_date: proposedDate,
+      });
+      toast.success("Reschedule request sent.");
+      setRescheduleId(null);
+      setRescheduleReason("");
+      setProposedDate("");
+      await loadInterviews();
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : "Could not request a reschedule.";
+      setError(message);
+      toast.error(message);
+    } finally {
+      setProcessingId(null);
+    }
   };
 
   if (isLoading) {
     return (
       <DashboardLayout role="candidate">
-        <div className="space-y-4 animate-pulse">
-          <div className="h-8 bg-slate-200 rounded w-1/4"></div>
-          <div className="h-40 bg-slate-200 rounded-xl"></div>
+        <div className="animate-pulse space-y-4">
+          <div className="h-8 w-1/4 rounded bg-slate-200" />
+          <div className="h-40 rounded-xl bg-slate-200" />
         </div>
       </DashboardLayout>
     );
@@ -92,231 +109,94 @@ export default function CandidateInterviewsPage() {
 
   return (
     <DashboardLayout role="candidate">
-      <div className="max-w-5xl mx-auto space-y-6">
-        <div>
+      <div className="mx-auto max-w-5xl space-y-6">
+        <header>
           <h1 className="text-2xl font-bold text-slate-900">My Interviews</h1>
-          <p className="text-slate-500 text-sm mt-1">
-            Manage your interview invitations and schedules.
-          </p>
-        </div>
+          <p className="mt-1 text-sm text-slate-500">Manage your interview invitations and schedules.</p>
+        </header>
 
-        <div className="grid grid-cols-1 gap-4">
-          {interviews.map((interview) => (
-            <div
-              key={interview.id}
-              className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm flex flex-col md:flex-row gap-6"
-            >
-              {/* Left: Job Info */}
-              <div className="flex-1 space-y-4">
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span
-                      className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
-                        interview.status === "Pending"
-                          ? "bg-amber-100 text-amber-700"
-                          : interview.status === "Accepted"
-                            ? "bg-emerald-100 text-emerald-700"
-                            : interview.status === "Rescheduling Requested"
-                              ? "bg-primary-100 text-primary-800"
-                              : "bg-slate-100 text-slate-700"
-                      }`}
-                    >
-                      {interview.status}
-                    </span>
-                  </div>
-                  <h2 className="text-xl font-bold text-slate-900">
-                    {interview.positionTitle}
-                  </h2>
-                  <p className="text-sm text-primary-600 font-medium flex items-center gap-1 mt-1">
-                    <Building2 className="w-4 h-4" /> {interview.employerName}
-                  </p>
-                </div>
+        {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-                  <div className="flex items-center gap-2 text-sm text-slate-600">
-                    <Calendar className="w-4 h-4 text-slate-400" />{" "}
-                    {interview.date}
-                  </div>
-                  <div className="flex items-center gap-2 text-sm text-slate-600">
-                    <Clock className="w-4 h-4 text-slate-400" />{" "}
-                    {interview.time}
-                  </div>
-                  <div className="flex items-center gap-2 text-sm text-slate-600">
-                    <MapPin className="w-4 h-4 text-slate-400" />{" "}
-                    {interview.location}
-                  </div>
-                </div>
+        {interviews.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">You have no interview requests.</p>
+        ) : (
+          <div className="grid grid-cols-1 gap-4">
+            {interviews.map((interview) => {
+              const isPending = interview.status === "pending";
+              const isAccepted = interview.status === "accepted";
+              const isRescheduleRequested = interview.request_type === "reschedule_requested" || interview.status === "reschedule_requested";
+              const isBusy = processingId === interview.id;
+              const location = interview.meeting_link || interview.address;
 
-                {interview.notes && (
-                  <div className="p-3 bg-slate-50 rounded-lg border border-slate-100 flex gap-2 items-start">
-                    <FileText className="w-4 h-4 text-slate-400 mt-0.5" />
-                    <p className="text-sm text-slate-600">{interview.notes}</p>
-                  </div>
-                )}
-
-                {/* Show reschedule reason if applicable */}
-                {interview.status === "Rescheduling Requested" && (
-                  <div className="flex items-start gap-2 rounded-lg border border-primary-100 bg-primary-50 p-3">
-                    <AlertCircle className="mt-0.5 h-4 w-4 text-primary-600" />
+              return (
+                <article key={interview.id} className="flex flex-col gap-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:flex-row">
+                  <div className="flex-1 space-y-4">
                     <div>
-                      <p className="text-xs font-semibold text-primary-900">
-                        Reschedule Pending
-                      </p>
-                      <p className="mt-1 text-xs text-primary-800">
-                        Reason: {interview.rescheduleReason}
-                      </p>
-                      <p className="text-xs text-primary-800">
-                        Proposed Date: {interview.proposedNewDate}
-                      </p>
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${isRescheduleRequested ? "bg-primary-100 text-primary-800" : isPending ? "bg-amber-100 text-amber-700" : isAccepted ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-700"}`}>
+                        {isRescheduleRequested ? "Reschedule requested" : interview.status}
+                      </span>
+                      <h2 className="mt-2 text-xl font-bold text-slate-900">Interview invitation</h2>
+                      <p className="mt-1 flex items-center gap-1 text-sm font-medium text-primary-600"><Building2 className="h-4 w-4" />{interview.organization_name}</p>
                     </div>
-                  </div>
-                )}
-              </div>
 
-              {/* Right: Actions */}
-              <div className="md:w-48 flex flex-col justify-center gap-2 border-t md:border-t-0 md:border-l border-slate-100 pt-4 md:pt-0 md:pl-6">
-                {interview.status === "Pending" && (
-                  <>
-                    <Button
-                      className="w-full bg-emerald-600 hover:bg-emerald-700"
-                      onClick={() => handleRespond(interview.id, "Accepted")}
-                      isLoading={processingId === interview.id}
-                    >
-                      <Check className="w-4 h-4 mr-2" /> Accept
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="w-full text-red-600 border-red-200 hover:bg-red-50"
-                      onClick={() => setDeclineId(interview.id)} // Open modal instead of direct action
-                    >
-                      <X className="w-4 h-4 mr-2" /> Decline
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      className="w-full text-slate-600"
-                      onClick={() => setRescheduleId(interview.id)}
-                      disabled={processingId === interview.id}
-                    >
-                      <RefreshCw className="w-4 h-4 mr-2" /> Reschedule
-                    </Button>
-                  </>
-                )}
+                    <div className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">
+                      <div className="flex items-center gap-2 text-sm text-slate-600"><Calendar className="h-4 w-4 text-slate-400" />Requested {formatDate(interview.request_date)}</div>
+                      <div className="flex items-center gap-2 text-sm text-slate-600"><Clock className="h-4 w-4 text-slate-400" />Response deadline {formatDate(interview.deadline)}</div>
+                      {interview.address && <div className="flex items-center gap-2 text-sm text-slate-600"><MapPin className="h-4 w-4 text-slate-400" />{interview.address}</div>}
+                      {interview.meeting_link && <a className="text-sm font-medium text-primary-700 underline" href={interview.meeting_link} target="_blank" rel="noreferrer">Open meeting link</a>}
+                    </div>
 
-                {interview.status === "Accepted" && (
-                  <div className="text-center p-3 rounded-lg bg-emerald-50 text-emerald-700">
-                    <CheckCircle2 className="w-6 h-6 mx-auto mb-1" />
-                    <p className="text-sm font-medium">Confirmed</p>
+                    {interview.description?.trim() && interview.description.trim().toLowerCase() !== "interview request" && (
+                      <div className="flex items-start gap-2 rounded-lg border border-slate-100 bg-slate-50 p-3">
+                        <FileText className="mt-0.5 h-4 w-4 text-slate-400" />
+                        <p className="text-sm text-slate-600">{interview.description}</p>
+                      </div>
+                    )}
+                    {!location && <p className="text-sm text-slate-500">No location or meeting link provided.</p>}
                   </div>
-                )}
 
-                {interview.status === "Declined" && (
-                  <div className="text-center p-3 rounded-lg bg-slate-50 text-slate-600">
-                    <XCircle className="w-6 h-6 mx-auto mb-1" />
-                    <p className="text-sm font-medium">Declined</p>
+                  <div className="flex flex-col justify-center gap-2 border-t border-slate-100 pt-4 md:w-48 md:border-l md:border-t-0 md:pl-6 md:pt-0">
+                    {isRescheduleRequested && <div className="rounded-lg bg-primary-50 p-3 text-center text-primary-800"><RefreshCw className="mx-auto mb-1 h-6 w-6" /><p className="text-sm font-medium">Awaiting employer review</p></div>}
+                    {isPending && !isRescheduleRequested && <>
+                      <Button className="w-full bg-emerald-600 hover:bg-emerald-700" onClick={() => void respond(interview.id, "accepted")} isLoading={isBusy}><Check className="mr-2 h-4 w-4" />Accept</Button>
+                      <Button variant="outline" className="w-full border-red-200 text-red-600 hover:bg-red-50" onClick={() => setDeclineId(interview.id)} disabled={isBusy}><X className="mr-2 h-4 w-4" />Decline</Button>
+                      <Button variant="ghost" className="w-full text-slate-600" onClick={() => setRescheduleId(interview.id)} disabled={isBusy}><RefreshCw className="mr-2 h-4 w-4" />Reschedule</Button>
+                    </>}
+                    {isAccepted && <div className="rounded-lg bg-emerald-50 p-3 text-center text-emerald-700"><CheckCircle2 className="mx-auto mb-1 h-6 w-6" /><p className="text-sm font-medium">Confirmed</p></div>}
+                    {interview.status === "declined" && <div className="rounded-lg bg-slate-50 p-3 text-center text-slate-600"><XCircle className="mx-auto mb-1 h-6 w-6" /><p className="text-sm font-medium">Declined</p></div>}
+                    {interview.status === "interviewed" && <div className="rounded-lg bg-primary-50 p-3 text-center text-primary-700"><CheckCircle2 className="mx-auto mb-1 h-6 w-6" /><p className="text-sm font-medium">Interview completed</p></div>}
                   </div>
-                )}
-
-                {interview.status === "Rescheduling Requested" && (
-                  <div className="rounded-lg bg-primary-50 p-3 text-center text-primary-800">
-                    <RefreshCw className="w-6 h-6 mx-auto mb-1 animate-spin-slow" />
-                    <p className="text-sm font-medium">Awaiting Employer</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* Reschedule Modal */}
-      {rescheduleId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95">
-            <div className="p-6 border-b border-slate-100">
-              <h2 className="text-lg font-bold text-slate-900">
-                Request Reschedule
-              </h2>
-              <p className="text-sm text-slate-500 mt-1">
-                Provide a reason and a proposed alternative time.
-              </p>
+      {rescheduleId !== null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <form onSubmit={requestReschedule} className="w-full max-w-md overflow-hidden rounded-xl bg-white shadow-xl">
+            <div className="border-b border-slate-100 p-6"><h2 className="text-lg font-bold text-slate-900">Request Reschedule</h2><p className="mt-1 text-sm text-slate-500">Provide a reason and a proposed alternative date.</p></div>
+            <div className="space-y-4 p-6">
+              <label className="block text-sm font-medium text-slate-700">Reason for rescheduling<textarea required rows={3} value={rescheduleReason} onChange={(event) => setRescheduleReason(event.target.value)} className="mt-1 w-full resize-none rounded-lg border border-slate-300 px-3 py-2 text-sm" /></label>
+              <label className="block text-sm font-medium text-slate-700">Proposed date<input required type="date" min={todayISO()} value={proposedDate} onChange={(event) => setProposedDate(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></label>
             </div>
-            <div className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Reason for Rescheduling *
-                </label>
-                <textarea
-                  rows={3}
-                  value={rescheduleReason}
-                  onChange={(e) => setRescheduleReason(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary-500 resize-none text-sm"
-                  placeholder="e.g. I have an emergency shift at my current job."
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Proposed New Date *
-                </label>
-                <input
-                  type="date"
-                  value={proposedDate}
-                  onChange={(e) => setProposedDate(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary-500 text-sm"
-                />
-              </div>
+            <div className="flex justify-end gap-3 border-t border-slate-100 bg-slate-50 p-4">
+              <Button type="button" variant="outline" disabled={processingId !== null} onClick={() => setRescheduleId(null)}>Cancel</Button>
+              <Button type="submit" isLoading={processingId === rescheduleId}>Submit Request</Button>
             </div>
-            <div className="p-4 border-t border-slate-100 flex justify-end gap-3 bg-slate-50">
-              <Button variant="outline" onClick={() => setRescheduleId(null)}>
-                Cancel
-              </Button>
-              <Button
-                onClick={handleRescheduleSubmit}
-                disabled={
-                  !rescheduleReason ||
-                  !proposedDate ||
-                  processingId === rescheduleId
-                }
-                isLoading={processingId === rescheduleId}
-              >
-                Submit Request
-              </Button>
-            </div>
-          </div>
+          </form>
         </div>
       )}
-            {/* Decline Modal */}
-      {declineId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95">
-            <div className="p-6 border-b border-slate-100">
-              <h2 className="text-lg font-bold text-slate-900">Decline Invitation</h2>
-              <p className="text-sm text-slate-500 mt-1">Please provide a reason. This is required by Rohobot policy to ensure fair matching.</p>
-            </div>
-            <div className="p-6">
-              <label className="block text-sm font-medium text-slate-700 mb-1">Reason for Declining *</label>
-              <textarea 
-                rows={3} 
-                value={declineReason} 
-                onChange={(e) => setDeclineReason(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary-500 resize-none text-sm"
-                placeholder="e.g. Accepted another offer, salary expectations, location too far..."
-              />
-            </div>
-            <div className="p-4 border-t border-slate-100 flex justify-end gap-3 bg-slate-50">
-              <Button variant="outline" onClick={() => setDeclineId(null)}>Cancel</Button>
-              <Button 
-                variant="danger"
-                onClick={async () => {
-                  if (!declineId || !declineReason) return;
-                  await interviewService.respondToInterview(declineId, "Declined", declineReason);
-                  setDeclineId(null);
-                  setDeclineReason("");
-                  fetchInterviews();
-                }} 
-                disabled={!declineReason}
-              >
-                Confirm Decline
-              </Button>
+
+      {declineId !== null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md overflow-hidden rounded-xl bg-white shadow-xl">
+            <div className="border-b border-slate-100 p-6"><h2 className="text-lg font-bold text-slate-900">Decline Invitation</h2><p className="mt-1 text-sm text-slate-500">Please provide a reason for declining.</p></div>
+            <div className="p-6"><label className="block text-sm font-medium text-slate-700">Reason for declining<textarea required rows={3} value={declineReason} onChange={(event) => setDeclineReason(event.target.value)} className="mt-1 w-full resize-none rounded-lg border border-slate-300 px-3 py-2 text-sm" /></label></div>
+            <div className="flex justify-end gap-3 border-t border-slate-100 bg-slate-50 p-4">
+              <Button variant="outline" disabled={processingId !== null} onClick={() => setDeclineId(null)}>Cancel</Button>
+              <Button variant="danger" onClick={() => declineId !== null && void respond(declineId, "declined", declineReason.trim())} disabled={!declineReason.trim() || processingId !== null} isLoading={processingId === declineId}>Confirm Decline</Button>
             </div>
           </div>
         </div>

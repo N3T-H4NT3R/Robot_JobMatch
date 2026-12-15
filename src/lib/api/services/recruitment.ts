@@ -6,9 +6,9 @@ export interface JobApplication {
   organization_name: string;
   professional: number;
   professional_name: string;
-  request_type: "hiring" | "interview";
+  request_type: "hiring" | "interview" | "reschedule_requested";
   description: string;
-  status: "pending" | "accepted" | "interviewed" | "declined" | "expired";
+  status: "pending" | "accepted" | "interviewed" | "declined" | "expired" | "reschedule_requested";
   request_date: string;
   deadline: string;
   address?: string | null;
@@ -54,6 +54,9 @@ export const recruitmentService = {
   respond: (id: number | string, input: { action: "accepted" | "declined"; reason?: string }) => backendApiRequest<{ detail?: string }>(`${root}/applications/${encodeURIComponent(String(id))}/respond/`, { method: "POST", ...jsonBody(input) }),
   completeInterview: (id: number | string) => backendApiRequest<void>(`${root}/applications/${encodeURIComponent(String(id))}/complete-interview/`, { method: "POST" }),
   markHired: (id: number | string) => backendApiRequest<void>(`${root}/applications/${encodeURIComponent(String(id))}/mark-hired/`, { method: "POST" }),
+  requestReschedule: (id: number | string, input: { reason: string; proposed_interview_date: string }) => backendApiRequest<void>(`${root}/interviews/${encodeURIComponent(String(id))}/reschedule/`, { method: "POST", ...jsonBody(input) }),
+  reviewReschedule: (id: number | string, action: "approve" | "reject") => backendApiRequest<void>(`${root}/interviews/${encodeURIComponent(String(id))}/reschedule/review/`, { method: "POST", ...jsonBody({ action }) }),
+  professionalHistory: () => backendApiRequest<unknown>(`${root}/professional-history/`, { method: "GET" }),
   cancel: (id: number | string) => backendApiRequest<{ detail?: string }>(`${root}/applications/${encodeURIComponent(String(id))}/cancel/`, { method: "DELETE" }),
   organizationRejections: async () => backendApiList(await backendApiRequest<CandidateRejection[] | { results?: CandidateRejection[] }>(`${root}/rejections/organization/`)),
   professionalRejections: async () => backendApiList(await backendApiRequest<CandidateRejection[] | { results?: CandidateRejection[] }>(`${root}/rejections/professional/`)),
@@ -76,5 +79,5 @@ export const recruitmentService = {
       throw error;
     }
   },
-  resetProfessionalRejections: (id: number | string) => backendApiRequest<{ message: string; professional_id: number; rejection_count: number; is_active: boolean }>(`${root}/admin/professionals/${encodeURIComponent(String(id))}/reset-rejections/`, { method: "POST" }),
+  resetProfessionalRejections: (id: number | string) => backendApiRequest<void>(`${root}/admin/professionals/${encodeURIComponent(String(id))}/reset-rejections/`, { method: "POST" }),
 };

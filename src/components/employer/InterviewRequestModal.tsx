@@ -51,7 +51,7 @@ export function InterviewRequestModal({ isOpen, onClose, candidateName, candidat
       await recruitmentService.createApplication({
         professional_id: professionalId,
         request_type: "interview",
-        description: formData.notes,
+        description: formData.notes.trim() || "Interview request",
         deadline,
         interview_date: interviewDate,
         ...(isMeetingLink ? { meeting_link: formData.location } : { address: formData.location }),

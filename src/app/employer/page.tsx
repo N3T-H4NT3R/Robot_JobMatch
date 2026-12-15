@@ -14,12 +14,12 @@ import {
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Card } from "@/components/ui/Card";
 import { DEFAULT_SEARCH_CRITERIA, employerService } from "@/lib/api/services/employer";
-import { interviewService } from "@/lib/api/services/interview";
+import { recruitmentService, type JobApplication } from "@/lib/api/services/recruitment";
 import { organizationApi, type Organization } from "@/lib/api/services/organization";
 
 export default function EmployerDashboardPage() {
   const [organization, setOrganization] = useState<Organization | null>(null);
-  const [interviews, setInterviews] = useState<Awaited<ReturnType<typeof interviewService.getEmployerInterviews>>>([]);
+  const [interviews, setInterviews] = useState<JobApplication[]>([]);
   const [savedCount, setSavedCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
@@ -28,24 +28,24 @@ export default function EmployerDashboardPage() {
     let active = true;
     Promise.all([
       organizationApi.getMine(),
-      interviewService.getEmployerInterviews(),
+      recruitmentService.organizationApplications(),
       employerService.searchCandidates(DEFAULT_SEARCH_CRITERIA),
     ])
       .then(([currentOrganization, interviewRows, candidates]) => {
         if (!active) return;
         setOrganization(currentOrganization);
-        setInterviews(interviewRows);
+        setInterviews(interviewRows.filter((application) => application.request_type === "interview"));
         setSavedCount(candidates.filter((candidate) => candidate.isSaved).length);
       })
       .catch((error: unknown) => { if (active) setErrorMessage(error instanceof Error ? error.message : "Could not load employer workspace."); })
       .finally(() => { if (active) setLoading(false); });
+
     return () => { active = false; };
   }, []);
 
   const pendingInterviews = interviews.filter(
     (interview) =>
-      interview.status === "Pending" ||
-      interview.status === "Rescheduling Requested"
+      interview.status === "pending"
   ).length;
 
   const metrics = [
@@ -60,7 +60,7 @@ export default function EmployerDashboardPage() {
   return (
     <DashboardLayout role="employer">
       <div className="space-y-7">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
           <div>
             <p className="text-sm font-semibold text-primary-700">EMPLOYER WORKSPACE</p>
             <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
@@ -70,9 +70,9 @@ export default function EmployerDashboardPage() {
               Find qualified healthcare professionals and keep recruitment moving.
             </p>
           </div>
-          <Link href="/employer/search" className="inline-flex items-center justify-center gap-2 rounded-xl bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-accent-700">
-            <Search className="h-4 w-4" />
-            Search talent
+          <Link href="/employer/search" className="inline-flex items-center justify-center gap-2 self-start rounded-xl bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-accent-700 sm:self-auto">
+              <Search className="h-4 w-4" />
+              Search talent
           </Link>
         </div>
 

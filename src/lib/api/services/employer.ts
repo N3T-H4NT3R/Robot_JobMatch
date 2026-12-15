@@ -44,7 +44,30 @@ export interface MatchedCandidate {
 export interface MatchingConfig { immediateAvailabilityBoost: number; highExperienceBoost: number; locationMatchBoost: number; minExperienceWeight: number; filterMatchBoost: number; }
 export const DEFAULT_MATCHING_CONFIG: MatchingConfig = { immediateAvailabilityBoost: 20, highExperienceBoost: 15, locationMatchBoost: 15, minExperienceWeight: 1, filterMatchBoost: 5 };
 
-const savedIds = new Set<string>();
+const SAVED_CANDIDATES_STORAGE_KEY = "rohbot:employer:saved-candidates";
+let savedIds = new Set<string>();
+let savedIdsLoaded = false;
+function loadSavedIds() {
+  if (savedIdsLoaded) return savedIds;
+  savedIdsLoaded = true;
+  if (typeof window === "undefined") return savedIds;
+  try {
+    const stored = window.localStorage.getItem(SAVED_CANDIDATES_STORAGE_KEY);
+    const ids: unknown = stored ? JSON.parse(stored) : [];
+    if (Array.isArray(ids)) savedIds = new Set(ids.filter((id): id is string => typeof id === "string"));
+  } catch {
+    // Keep the in-memory fallback when browser storage is unavailable or invalid.
+  }
+  return savedIds;
+}
+function persistSavedIds() {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(SAVED_CANDIDATES_STORAGE_KEY, JSON.stringify([...savedIds]));
+  } catch {
+    // Saving still works for the current page if browser storage is unavailable.
+  }
+}
 const normalize = (value: string) => value.toLowerCase().replaceAll("_", " ").replaceAll("-", " ");
 const CANDIDATE_CACHE_TTL_MS = 30_000;
 let candidateProfilesCache: { profiles: ProfessionalProfile[]; expiresAt: number } | null = null;
@@ -68,6 +91,7 @@ function loadCandidateProfiles(): Promise<ProfessionalProfile[]> {
 }
 
 function mapProfile(profile: ProfessionalProfile): MatchedCandidate {
+  loadSavedIds();
   const qualifications = profile.qualifications ?? [];
   const experience = profile.work_experiences ?? [];
   const qualification = qualifications.find((item) => item.qualification_type === "education")?.qualification_level
@@ -146,7 +170,9 @@ export const employerService = {
     }).sort((left, right) => right.matchScore - left.matchScore);
   },
   toggleSaveCandidate: async (id: string): Promise<{ success: boolean }> => {
+    loadSavedIds();
     if (savedIds.has(id)) savedIds.delete(id); else savedIds.add(id);
+    persistSavedIds();
     return { success: true };
   },
 };

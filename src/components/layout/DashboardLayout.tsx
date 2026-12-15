@@ -23,6 +23,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { NotificationCenter } from "./NotificationCenter";
+import { EmployerUsageNotices } from "./EmployerUsageNotices";
 import { SignOutButton } from "./SignOutButton";
 import { getAccountImage, type AccountImageRole } from "@/lib/api/services/account-image";
 
@@ -241,6 +242,8 @@ export function DashboardLayout({ children, role }: DashboardLayoutProps) {
             </Link>
           </div>
         </header>
+
+        {role === "employer" && <EmployerUsageNotices />}
 
         {/* Mobile Menu */}
         {isMobileMenuOpen && (
