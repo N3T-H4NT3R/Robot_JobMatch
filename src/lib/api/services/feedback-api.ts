@@ -39,7 +39,7 @@ export function rememberFeedbackSubmission(feedbackType: BackendFeedback["feedba
   if (typeof window === "undefined") return;
   try {
     const stored = JSON.parse(window.localStorage.getItem(savedFeedbackIdsKey(feedbackType)) ?? "[]") as unknown;
-    const submissions: SavedFeedbackSubmission[] = Array.isArray(stored) ? stored.flatMap((value) => {
+    const submissions: SavedFeedbackSubmission[] = Array.isArray(stored) ? stored.flatMap<SavedFeedbackSubmission>((value): SavedFeedbackSubmission[] => {
       if (typeof value === "number" && Number.isInteger(value) && value > 0) return [{ id: value, subject: `Feedback #${value}`, message: "", status: "pending" as const }];
       if (!value || typeof value !== "object") return [];
       const entry = value as Partial<SavedFeedbackSubmission>;
@@ -58,7 +58,7 @@ export function rememberedFeedbackSubmissions(feedbackType: BackendFeedback["fee
   try {
     const stored = JSON.parse(window.localStorage.getItem(savedFeedbackIdsKey(feedbackType)) ?? "[]") as unknown;
     if (!Array.isArray(stored)) return [];
-    return stored.flatMap((value) => {
+    return stored.flatMap<SavedFeedbackSubmission>((value): SavedFeedbackSubmission[] => {
       if (typeof value === "number" && Number.isInteger(value) && value > 0) return [{ id: value, subject: `Feedback #${value}`, message: "", status: "pending" as const }];
       if (!value || typeof value !== "object") return [];
       const entry = value as Partial<SavedFeedbackSubmission>;
@@ -94,7 +94,7 @@ function normalizeFeedbackConversation(value: unknown): SavedFeedbackSubmission 
 }
 
 export const feedbackApi = {
-  submit: (input: { feedback_type: BackendFeedback["feedback_type"]; subject: string; message: string }) =>
+  submit: (input: { feedback_type: BackendFeedback["feedback_type"]; professional?: number | null; subject: string; message: string }) =>
     backendApiRequest<BackendFeedback>(`${root}/submit/`, { method: "POST", ...jsonBody(input) }),
   adminList: async () => backendApiList(await backendApiRequest<BackendFeedback[] | { results?: BackendFeedback[] }>(`${root}/admin/`)),
   adminGet: (id: number | string) => backendApiRequest<BackendFeedback>(`${root}/admin/${encodeURIComponent(String(id))}/`),
