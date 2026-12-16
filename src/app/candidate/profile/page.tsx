@@ -6,11 +6,25 @@ import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
 import { ProfessionalRecordsManager } from "@/components/professionals/ProfessionalRecordsManager";
 import { candidateService, CandidateProfile, AvailabilityStatus } from "@/lib/api/services/candidate";
-import { professionalsService, type ProfessionalProfile } from "@/lib/api/services/professionals";
+import { professionalsService, type ProfessionalProfile, type Skill } from "@/lib/api/services/professionals";
 import { User, CheckCircle2, Clock, AlertCircle, Edit3, Briefcase } from "lucide-react";
 import { toast } from "react-toastify";
 import { BackendApiError } from "@/lib/api/services/backend-request";
 import Link from "next/link";
+
+type ProfileEditDraft = {
+  professionalCategory: string;
+  professionalSummary: string;
+  currentLocation: string;
+  preferredLocation: string;
+  preferredWorkArrangement: CandidateProfile["preferredWorkArrangement"];
+  dateOfBirth: string;
+  gender: "male" | "female";
+  skills: string[];
+  profilePicture: File | null;
+  idFrontFile: File | null;
+  idBackFile: File | null;
+};
 
 export default function CandidateProfilePage() {
   const [profile, setProfile] = useState<CandidateProfile | null>(null);
@@ -21,7 +35,9 @@ export default function CandidateProfilePage() {
   const [isUpdatingAvailability, setIsUpdatingAvailability] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
-  const [profileDraft, setProfileDraft] = useState({ professionalCategory: "", professionalSummary: "", currentLocation: "", preferredLocation: "", preferredWorkArrangement: "Full-time" as CandidateProfile["preferredWorkArrangement"] });
+  const [availableSkills, setAvailableSkills] = useState<Skill[]>([]);
+  const [skillsLoadError, setSkillsLoadError] = useState("");
+  const [profileDraft, setProfileDraft] = useState<ProfileEditDraft>({ professionalCategory: "", professionalSummary: "", currentLocation: "", preferredLocation: "", preferredWorkArrangement: "Full-time", dateOfBirth: "", gender: "female", skills: [], profilePicture: null, idFrontFile: null, idBackFile: null });
   const [recordsMode, setRecordsMode] = useState<"qualification" | "experience" | null>(null);
 
   useEffect(() => {
@@ -51,6 +67,14 @@ export default function CandidateProfilePage() {
     void fetchProfile();
     return () => { active = false; };
   }, [loadAttempt]);
+
+  useEffect(() => {
+    let active = true;
+    professionalsService.skills()
+      .then((skills) => { if (active) setAvailableSkills(skills); })
+      .catch(() => { if (active) setSkillsLoadError("Could not load the available skills list."); });
+    return () => { active = false; };
+  }, []);
 
   const handleAvailabilityChange = async (newStatus: AvailabilityStatus) => {
     if (!profile) return;
@@ -83,6 +107,12 @@ export default function CandidateProfilePage() {
       currentLocation: profile.currentLocation,
       preferredLocation: profile.preferredLocation,
       preferredWorkArrangement: profile.preferredWorkArrangement,
+      dateOfBirth: profile.dateOfBirth ?? "",
+      gender: profile.gender ?? "female",
+      skills: [...profile.skills],
+      profilePicture: null,
+      idFrontFile: null,
+      idBackFile: null,
     });
     setIsEditing(true);
   };
@@ -99,6 +129,12 @@ export default function CandidateProfilePage() {
         current_location: profileDraft.currentLocation,
         preferred_location: profileDraft.preferredLocation,
         employment_preference: employmentPreference,
+        date_of_birth: profileDraft.dateOfBirth,
+        gender: profileDraft.gender,
+        skills: profileDraft.skills,
+        profile_picture: profileDraft.profilePicture ?? undefined,
+        id_front: profileDraft.idFrontFile ?? undefined,
+        id_back: profileDraft.idBackFile ?? undefined,
       });
       setProfile(await candidateService.getMyProfile());
       setIsEditing(false);
@@ -198,6 +234,25 @@ export default function CandidateProfilePage() {
           <div className="space-y-4 sm:space-y-5">
             {isEditing ? <form onSubmit={saveProfile} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
               <h2 className="text-lg font-semibold text-slate-900">Edit professional information</h2>
+              <label className="block text-sm font-medium text-slate-700">Date of birth
+                <input type="date" value={profileDraft.dateOfBirth} onChange={(event) => setProfileDraft((draft) => ({ ...draft, dateOfBirth: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+              </label>
+              <label className="block text-sm font-medium text-slate-700">Gender
+                <select value={profileDraft.gender} onChange={(event) => setProfileDraft((draft) => ({ ...draft, gender: event.target.value as "male" | "female" }))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"><option value="female">Female</option><option value="male">Male</option></select>
+              </label>
+              <label className="block text-sm font-medium text-slate-700">Profile photo (JPG or PNG)
+                <input type="file" accept="image/jpeg,image/png" onChange={(event) => setProfileDraft((draft) => ({ ...draft, profilePicture: event.target.files?.[0] ?? null }))} className="mt-1 block w-full rounded-lg border border-slate-300 p-2" />
+              </label>
+              <label className="block text-sm font-medium text-slate-700">ID front (optional replacement)
+                <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => setProfileDraft((draft) => ({ ...draft, idFrontFile: event.target.files?.[0] ?? null }))} className="mt-1 block w-full rounded-lg border border-slate-300 p-2" />
+              </label>
+              <label className="block text-sm font-medium text-slate-700">ID back (optional replacement)
+                <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => setProfileDraft((draft) => ({ ...draft, idBackFile: event.target.files?.[0] ?? null }))} className="mt-1 block w-full rounded-lg border border-slate-300 p-2" />
+              </label>
+              <div className="text-sm font-medium text-slate-700">
+                <p className="mb-1">Skills</p>
+                {availableSkills.length ? <div className="flex flex-wrap gap-2 rounded-lg border border-slate-200 p-3">{availableSkills.map((skill) => <label key={skill.id} className="flex cursor-pointer items-center gap-2 rounded-full bg-slate-50 px-3 py-1.5 text-sm"><input type="checkbox" checked={profileDraft.skills.includes(skill.name)} onChange={(event) => setProfileDraft((draft) => ({ ...draft, skills: event.target.checked ? [...draft.skills, skill.name] : draft.skills.filter((name) => name !== skill.name) }))} />{skill.name}</label>)}</div> : <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{skillsLoadError || "No skills are available yet."}</p>}
+              </div>
               <label className="block text-sm font-medium text-slate-700">Professional Category
                 <select value={profileDraft.professionalCategory} onChange={(event) => setProfileDraft((draft) => ({ ...draft, professionalCategory: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
                   <option value="nurse">Registered Nurse</option><option value="midwife">Midwife</option><option value="caregiver">Caregiver</option><option value="other">Other</option>
@@ -247,6 +302,7 @@ export default function CandidateProfilePage() {
               </h2>
               <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
                 <div><dt className="text-slate-500">Category</dt><dd className="mt-1 font-medium text-slate-900">{profile.professionalCategory === "nurse" ? "Registered Nurse" : profile.professionalCategory === "midwife" ? "Midwife" : profile.professionalCategory === "caregiver" ? "Caregiver" : profile.professionalCategory || "Not provided"}</dd></div>
+                <div><dt className="text-slate-500">Rejection count</dt><dd className="mt-1 font-medium text-slate-900">{profile.rejection_count ?? 0}</dd></div>
                 <div><dt className="text-slate-500">Qualification level</dt><dd className="mt-1 font-medium capitalize text-slate-900">{profile.qualificationLevel || "Not provided"}</dd></div>
                 <div><dt className="text-slate-500">Education</dt><dd className="mt-1 font-medium text-slate-900">{profile.educationBackground || "Not provided"}</dd></div>
                 <div><dt className="text-slate-500">Institution</dt><dd className="mt-1 font-medium text-slate-900">{profile.qualifications?.find((item) => item.qualification_type === "education")?.institution || "Not provided"}</dd></div>

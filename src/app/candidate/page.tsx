@@ -92,14 +92,6 @@ export default function CandidateOverviewPage() {
             </div>
           </Card>
         </div>
-        <div className="flex justify-end">
-          <Link href="/candidate/onboarding">
-            <Button className="gap-2">
-              Complete Onboarding Wizard <ArrowRight className="w-4 h-4" />
-            </Button>
-          </Link>
-        </div>
-
         {/* Action Center */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Card className="p-6">

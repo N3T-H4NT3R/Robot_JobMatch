@@ -7,7 +7,6 @@ import { recruitmentService, type JobApplication } from "@/lib/api/services/recr
 import { todayISO } from "@/lib/date";
 import { toast } from "react-toastify";
 import {
-  AlertCircle,
   Building2,
   Calendar,
   Check,
@@ -25,6 +24,18 @@ function formatDate(value: string) {
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
 }
 
+function isInactiveError(error: unknown) {
+  return error instanceof Error && /user is inactive/i.test(error.message);
+}
+
+function interviewErrorMessage(error: unknown, fallback: string) {
+  const message = error instanceof Error ? error.message : fallback;
+  if (/integrityerror/i.test(message)) {
+    return "The server couldn't complete this request. Please refresh the page and try again.";
+  }
+  return message;
+}
+
 export default function CandidateInterviewsPage() {
   const [interviews, setInterviews] = useState<JobApplication[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -37,8 +48,12 @@ export default function CandidateInterviewsPage() {
   const [proposedDate, setProposedDate] = useState("");
 
   const loadInterviews = useCallback(async () => {
-    const applications = await recruitmentService.professionalApplications();
-    setInterviews(applications.filter((application) => application.request_type === "interview" || application.request_type === "reschedule_requested"));
+    try {
+      const applications = await recruitmentService.professionalApplications();
+      setInterviews(applications.filter((application) => application.request_type === "interview" || application.request_type === "reschedule_requested"));
+    } catch (failure) {
+      if (!isInactiveError(failure)) throw failure;
+    }
   }, []);
 
   useEffect(() => {
@@ -48,7 +63,8 @@ export default function CandidateInterviewsPage() {
         if (active) setInterviews(applications.filter((application) => application.request_type === "interview" || application.request_type === "reschedule_requested"));
       })
       .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : "Could not load your interviews.");
+        if (!active) return;
+        if (!isInactiveError(reason)) setError(interviewErrorMessage(reason, "Could not load your interviews."));
       })
       .finally(() => { if (active) setIsLoading(false); });
     return () => { active = false; };
@@ -60,13 +76,17 @@ export default function CandidateInterviewsPage() {
     try {
       await recruitmentService.respond(id, { action, ...(reason ? { reason } : {}) });
       toast.success(action === "accepted" ? "Interview invitation accepted." : "Interview invitation declined.");
+      setInterviews((current) => current.map((interview) => interview.id === id ? { ...interview, status: action } : interview));
       setDeclineId(null);
       setDeclineReason("");
-      await loadInterviews();
+      // The response has succeeded. A follow-up list refresh may fail independently
+      // (for example, if the session expires), so it must not turn the action into an error.
+      void loadInterviews().catch(() => {});
     } catch (failure) {
-      const message = failure instanceof Error ? failure.message : "Could not update the interview invitation.";
-      setError(message);
-      toast.error(message);
+      if (!isInactiveError(failure)) {
+        const message = interviewErrorMessage(failure, "Could not update the interview invitation.");
+        setError(message);
+      }
     } finally {
       setProcessingId(null);
     }
@@ -88,9 +108,10 @@ export default function CandidateInterviewsPage() {
       setProposedDate("");
       await loadInterviews();
     } catch (failure) {
-      const message = failure instanceof Error ? failure.message : "Could not request a reschedule.";
-      setError(message);
-      toast.error(message);
+      if (!isInactiveError(failure)) {
+        const message = interviewErrorMessage(failure, "Could not request a reschedule.");
+        setError(message);
+      }
     } finally {
       setProcessingId(null);
     }
@@ -139,7 +160,7 @@ export default function CandidateInterviewsPage() {
                       <p className="mt-1 flex items-center gap-1 text-sm font-medium text-primary-600"><Building2 className="h-4 w-4" />{interview.organization_name}</p>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-2 pt-2">
                       <div className="flex items-center gap-2 text-sm text-slate-600"><Calendar className="h-4 w-4 text-slate-400" />Requested {formatDate(interview.request_date)}</div>
                       <div className="flex items-center gap-2 text-sm text-slate-600"><Clock className="h-4 w-4 text-slate-400" />Response deadline {formatDate(interview.deadline)}</div>
                       {interview.address && <div className="flex items-center gap-2 text-sm text-slate-600"><MapPin className="h-4 w-4 text-slate-400" />{interview.address}</div>}

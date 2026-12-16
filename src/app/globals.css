@@ -45,6 +45,15 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+.scrollbar-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-hidden::-webkit-scrollbar {
+  display: none;
+}
+
 ::selection {
   color: #203b2e;
   background: #e3eee2;

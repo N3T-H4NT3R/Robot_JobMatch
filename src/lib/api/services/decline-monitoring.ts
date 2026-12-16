@@ -27,12 +27,17 @@ function mapRejectionsToCandidates(rejections: CandidateRejection[]): FlaggedCan
       new Date(right.rejection_date).getTime() - new Date(left.rejection_date).getTime(),
     );
     const reportedCounts = rows
-      .map((row) => {
-        const rejectionCount = Number(row.rejection_count);
-        return rejectionCount > 0 ? rejectionCount : Number(row.reject_count_after);
-      })
-      .filter((count) => Number.isFinite(count) && count > 0);
-    const declineCount = reportedCounts.length ? Math.max(...reportedCounts) : rows.length;
+      .map((row) => row.rejection_count)
+      .filter((count) => count !== undefined && count !== null && count !== "" && Number.isFinite(Number(count)))
+      .map(Number);
+    const countsAfterRejection = rows
+      .map((row) => row.reject_count_after)
+      .filter((count): count is number => count !== undefined && Number.isFinite(count));
+    const declineCount = reportedCounts.length
+      ? Math.max(...reportedCounts)
+      : countsAfterRejection.length
+        ? Math.max(...countsAfterRejection)
+        : rows.length;
     const flagStatus: FlaggedCandidate["flagStatus"] = declineCount > DECLINE_THRESHOLD ? "Flagged" : "None";
     return {
       id,

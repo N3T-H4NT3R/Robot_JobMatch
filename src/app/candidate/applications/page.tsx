@@ -1,97 +1,110 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { BriefcaseBusiness } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertTriangle, Building2, CalendarClock, FileText } from "lucide-react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
-import { recruitmentService, type CandidateRejection, type JobApplication } from "@/lib/api/services/recruitment";
-import { BackendApiError } from "@/lib/api/services/backend-request";
+import { recruitmentService, type CandidateRejection } from "@/lib/api/services/recruitment";
+import { resolveMediaUrl } from "@/lib/api/services/media-url";
 
-function friendlyRequestError(reason: unknown) {
-  const message = reason instanceof Error ? reason.message : "Could not load requests.";
-  const details = reason instanceof BackendApiError ? JSON.stringify(reason.data) : "";
-  if (/you do not have permission to perform this action|permission denied/i.test(`${message} ${details}`)) {
-    return "";
-  }
-  if (/connectionerror|127\.0\.0\.1:6379/i.test(`${message} ${details}`)) {
-    return "Could not load requests. Please try again.";
-  }
-  return message;
+function formatDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
 }
 
 export default function CandidateApplicationsPage() {
-  const [items, setItems] = useState<JobApplication[]>([]);
   const [rejections, setRejections] = useState<CandidateRejection[]>([]);
-  const [requestError, setRequestError] = useState("");
-  const [rejectionError, setRejectionError] = useState("");
-  const [needsProfile, setNeedsProfile] = useState(false);
+  const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(true);
-  const [busyId, setBusyId] = useState<number | null>(null);
-
-  const loadRequests = useCallback(async () => {
-    setRequestError("");
-    try {
-      setItems(await recruitmentService.professionalApplications());
-    } catch (reason) {
-      const message = reason instanceof Error ? reason.message : "";
-      if (/must create your professional profile first|relatedobjectdoesnotexist/i.test(message)) {
-        setNeedsProfile(true);
-      } else {
-        setRequestError(friendlyRequestError(reason));
-      }
-    }
-  }, []);
-
-  const loadRejections = useCallback(async () => {
-    setRejectionError("");
-    try {
-      setRejections(await recruitmentService.rejectionHistory());
-    } catch (reason) {
-      setRejectionError(friendlyRequestError(reason));
-    }
-  }, []);
+  const [loadedPage, setLoadedPage] = useState(1);
+  const [hasNextPage, setHasNextPage] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState("");
 
   useEffect(() => {
     let active = true;
-    Promise.all([loadRequests(), loadRejections()]).finally(() => {
-      if (active) setIsLoading(false);
-    });
+    recruitmentService.rejectionHistoryPage(1, 4)
+      .then(({ results, hasNext }) => {
+        if (!active) return;
+        setRejections(results);
+        setHasNextPage(hasNext);
+      })
+      .catch((reason: unknown) => {
+        if (active) setError(reason instanceof Error ? reason.message : "Could not load past rejections.");
+      })
+      .finally(() => { if (active) setIsLoading(false); });
     return () => { active = false; };
-  }, [loadRequests, loadRejections]);
+  }, []);
 
-  const respond = async (id: number, action: "accepted" | "declined") => {
-    setBusyId(id);
-    setRequestError("");
+  const loadMore = async () => {
+    if (isLoadingMore || !hasNextPage) return;
+    setIsLoadingMore(true);
+    setLoadMoreError("");
+    const page = loadedPage + 1;
     try {
-      await recruitmentService.respond(id, { action });
-      await loadRequests();
+      const result = await recruitmentService.rejectionHistoryPage(page, 4);
+      setRejections((current) => {
+        const existingIds = new Set(current.map((row) => row.id));
+        return [...current, ...result.results.filter((row) => !existingIds.has(row.id))];
+      });
+      setLoadedPage(page);
+      setHasNextPage(result.hasNext);
     } catch (reason) {
-      setRequestError(friendlyRequestError(reason));
+      setLoadMoreError(reason instanceof Error ? reason.message : "Could not load more rejections.");
     } finally {
-      setBusyId(null);
+      setIsLoadingMore(false);
     }
   };
 
+  const rejectionCount = rejections.reduce((maximum, row) => {
+    const count = Number(row.rejection_count ?? row.reject_count_after ?? 0);
+    return Number.isFinite(count) ? Math.max(maximum, count) : maximum;
+  }, rejections.length);
+  const photo = resolveMediaUrl(rejections.find((row) => row.professional_photo)?.professional_photo);
+  const name = rejections.find((row) => row.professional_name)?.professional_name || "Your applications";
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "P";
+
   return (
     <DashboardLayout role="candidate">
-      <div className="mx-auto max-w-4xl space-y-6">
+      <div className="mx-auto max-w-5xl space-y-5 sm:space-y-6">
         <header>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><BriefcaseBusiness className="h-6 w-6 text-primary-700" />Recruitment requests</h1>
-          <p className="mt-1 text-sm text-slate-600">Review interview and hiring requests from organizations.</p>
+          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><AlertTriangle className="h-6 w-6 text-red-500" />Past rejections</h1>
+          <p className="mt-1 text-sm text-slate-500">Review the full history of declined and expired recruitment requests.</p>
         </header>
 
-        {isLoading ? <p role="status" className="py-8 text-sm text-slate-500">Loading recruitment requests...</p> : <>
-          {needsProfile ? <section className="rounded-xl border border-amber-200 bg-amber-50 p-6" role="status">
-            <h2 className="font-semibold text-amber-950">Complete your professional profile first</h2>
-            <p className="mt-1 text-sm text-amber-900">Recruitment requests will appear here after you submit your profile.</p>
-            <Link href="/candidate/onboarding" className="mt-4 inline-flex rounded-lg bg-primary-700 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-800">Complete profile</Link>
-          </section> : requestError ? <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{requestError}</p> : items.length === 0 ? <p className="rounded-xl border border-dashed p-8 text-center text-sm text-slate-500">There are no pending requests.</p> : <div className="space-y-3">
-            {items.map((item) => <article key={item.id} className="rounded-xl border bg-white p-5"><div className="flex flex-wrap justify-between gap-3"><div><p className="text-xs uppercase text-slate-500">{item.request_type.replaceAll("_", " ")}</p><h2 className="mt-1 font-semibold text-slate-900">{item.organization_name}</h2><p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{item.description}</p><p className="mt-2 text-xs text-slate-500">Deadline: {new Date(item.deadline).toLocaleString()}</p>{item.address && <p className="mt-1 text-xs text-slate-500">Location: {item.address}</p>}{item.meeting_link && <a className="mt-1 block text-xs text-primary-700 underline" href={item.meeting_link} target="_blank" rel="noreferrer">Open meeting link</a>}</div>{item.status === "pending" && <div className="flex gap-2"><Button size="sm" isLoading={busyId === item.id} disabled={busyId !== null} onClick={() => void respond(item.id, "accepted")}>Accept</Button><Button size="sm" variant="outline" isLoading={busyId === item.id} disabled={busyId !== null} onClick={() => void respond(item.id, "declined")}>Decline</Button></div>}</div></article>)}
-          </div>}
+        {isLoading ? <p role="status" className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Loading past rejections…</p> : error ? <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p> : rejections.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">You have no past rejections.</p> : (
+          <article className="overflow-hidden rounded-2xl border border-red-200 bg-white shadow-sm">
+            <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary-50 text-sm font-semibold text-primary-800">
+                  {photo ? <span role="img" aria-label={`${name} profile photo`} className="h-full w-full bg-cover bg-center" style={{ backgroundImage: `url("${photo}")` }} /> : initials}
+                </div>
+                <div><h2 className="font-semibold text-slate-900">{name}</h2><p className="text-sm text-slate-500">Rejection Count: {rejectionCount}</p></div>
+              </div>
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">Full history</span>
+            </header>
 
-          <section className="space-y-3"><h2 className="font-semibold text-slate-900">Past rejections</h2>{rejectionError ? <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{rejectionError}</p> : rejections.length ? rejections.map((row) => <article key={row.id} className="rounded-lg border bg-white p-4 text-sm"><p className="font-medium">{row.request_type} · {row.reject_type}</p><p className="mt-1 text-slate-600">{row.reason || "No reason provided."}</p><p className="mt-1 text-xs text-slate-500">{new Date(row.rejection_date).toLocaleString()}</p></article>) : <p className="text-sm text-slate-500">No rejection records.</p>}</section>
-        </>}
+            <div className="bg-slate-50/70 p-4 sm:p-5">
+              <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500"><FileText className="h-4 w-4" />Rejection history</h3>
+              <div className="scrollbar-hidden mt-3 max-h-[65vh] space-y-3 overflow-y-auto overscroll-contain pr-1">
+              {rejections.map((row) => (
+                <article key={row.id} className="rounded-xl border border-slate-200 bg-white p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <p className="flex items-center gap-2 font-medium text-slate-900"><Building2 className="h-4 w-4 shrink-0 text-primary-700" />{row.organization_name || (row.organization === null ? "Organization" : `Organization #${row.organization}`)} · {row.request_type}</p>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs capitalize text-slate-600">{row.reject_type}</span>
+                  </div>
+                  <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{row.reason?.trim() || "No reason provided."}</p>
+                  <div className="mt-3 flex flex-col gap-1 text-xs text-slate-500">
+                    <span className="flex items-center gap-1.5"><CalendarClock className="h-3.5 w-3.5" />Requested {formatDate(row.request_date)}</span>
+                    <span className="flex items-center gap-1.5"><CalendarClock className="h-3.5 w-3.5" />Rejected {formatDate(row.rejection_date)}</span>
+                  </div>
+                </article>
+              ))}
+              {hasNextPage && <div className="flex flex-col items-center gap-2 py-2">{loadMoreError && <p role="alert" className="text-sm text-red-700">{loadMoreError}</p>}<Button type="button" variant="outline" isLoading={isLoadingMore} onClick={() => void loadMore()}>Show 4 more</Button></div>}
+              </div>
+            </div>
+          </article>
+        )}
       </div>
     </DashboardLayout>
   );

@@ -26,6 +26,7 @@ export interface CandidateProfile {
   documents: { name: string; type: string; url?: string }[];
   consentGiven: boolean;
   status: VerificationStatus;
+  rejection_count?: number;
   dateOfBirth?: string;
   gender?: "male" | "female";
   profilePicture?: File | null;
@@ -121,6 +122,7 @@ async function toViewProfile(profile: ProfessionalProfile): Promise<CandidatePro
     ].filter((document): document is { name: string; type: string; url: string } => Boolean(document.url)),
     consentGiven: profile.consent_to_data_processing,
     status: displayStatus(profile.verification_status),
+    rejection_count: profile.rejection_count ?? 0,
     profilePhotoUrl: profile.profile_picture,
     qualifications: profile.qualifications ?? [],
     workExperiences: profile.work_experiences ?? [],

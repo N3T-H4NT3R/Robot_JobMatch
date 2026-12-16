@@ -4,6 +4,7 @@ import "./globals.css";
 import "react-toastify/dist/ReactToastify.css";
 import { ToastProvider } from "@/components/ui/ToastProvider";
 import RohobotChatbot from "@/components/chatbot/RohobotChatbot";
+import { InactiveAccountNotice } from "@/components/layout/InactiveAccountNotice";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col">
         {children}
+        <InactiveAccountNotice />
         <RohobotChatbot />
         <ToastProvider />
       </body>

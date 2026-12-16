@@ -55,6 +55,7 @@ export interface ProfessionalProfile {
   availability_status: "available" | "unavailable" | "employed";
   employment_preference: "full_time" | "part_time" | "contract" | "temporary" | "any";
   verification_status: "pending" | "verified" | "rejected";
+  rejection_count?: number;
   consent_to_data_processing: boolean;
   full_name?: string;
   first_name?: string;
