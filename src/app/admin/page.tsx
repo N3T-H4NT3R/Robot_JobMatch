@@ -89,7 +89,7 @@ export default function AdminMasterDashboard() {
       ["Interviews Sent", metrics.interviewsSent],
       ["Interviews Completed", metrics.interviewsCompleted],
       ["Placements Commenced", metrics.placementsCommenced],
-      ["Flagged Candidates", metrics.flaggedCandidates],
+      ["Flagged Candidates", metrics.flaggedCandidates ?? "Unavailable"],
     ];
 
     const csvContent = `\uFEFF${csvRows.map((row) => row.join(",")).join("\n")}`;
@@ -216,8 +216,10 @@ export default function AdminMasterDashboard() {
               <div className="p-2.5 bg-amber-50 text-amber-600 rounded-lg"><AlertTriangle className="w-5 h-5" /></div>
             </div>
             <p className="text-sm text-slate-500 mt-4">Action Required</p>
-            <p className="text-3xl font-bold text-slate-900">{metrics.pendingVerifications + metrics.flaggedCandidates}</p>
-            <p className="text-xs text-slate-400 mt-1">{metrics.pendingVerifications} verifications, {metrics.flaggedCandidates} flags</p>
+            <p className="text-3xl font-bold text-slate-900">{metrics.pendingVerifications + (metrics.flaggedCandidates ?? 0)}</p>
+            <p className="text-xs text-slate-400 mt-1">
+              {metrics.pendingVerifications} verifications, {metrics.flaggedCandidates === null ? "flags unavailable" : `${metrics.flaggedCandidates} flags`}
+            </p>
           </div>
         </div>
 

@@ -1,12 +1,14 @@
 import { recruitmentService, type CandidateRejection } from "./recruitment";
+import { resolveMediaUrl } from "./media-url";
 
 export interface FlaggedCandidate {
   id: number;
   name: string;
+  photo: string;
   role: string;
   declineCount: number;
   lastDeclineDate: string;
-  declineHistory: { employer: string; reason: string; date: string }[];
+  declineHistory: { employer: string; requestType: CandidateRejection["request_type"]; reason: string; date: string }[];
   flagStatus: "Flagged" | "None";
 }
 
@@ -24,16 +26,24 @@ function mapRejectionsToCandidates(rejections: CandidateRejection[]): FlaggedCan
     const ordered = [...rows].sort((left, right) =>
       new Date(right.rejection_date).getTime() - new Date(left.rejection_date).getTime(),
     );
-    const declineCount = Math.max(rows.length, ...rows.map((row) => row.reject_count_after));
+    const reportedCounts = rows
+      .map((row) => {
+        const rejectionCount = Number(row.rejection_count);
+        return rejectionCount > 0 ? rejectionCount : Number(row.reject_count_after);
+      })
+      .filter((count) => Number.isFinite(count) && count > 0);
+    const declineCount = reportedCounts.length ? Math.max(...reportedCounts) : rows.length;
     const flagStatus: FlaggedCandidate["flagStatus"] = declineCount > DECLINE_THRESHOLD ? "Flagged" : "None";
     return {
       id,
       name: rows[0].professional_name || `Professional #${id}`,
+      photo: resolveMediaUrl(ordered.find((row) => row.professional_photo)?.professional_photo),
       role: "Professional",
       declineCount,
       lastDeclineDate: ordered[0]?.rejection_date ?? "",
       declineHistory: ordered.map((row) => ({
-        employer: row.organization === null ? "Organization" : `Organization #${row.organization}`,
+        employer: row.organization_name || (row.organization === null ? "Organization" : `Organization #${row.organization}`),
+        requestType: row.request_type,
         reason: row.reason ?? "No reason provided.",
         date: row.rejection_date,
       })),
@@ -44,7 +54,7 @@ function mapRejectionsToCandidates(rejections: CandidateRejection[]): FlaggedCan
 
 export const declineMonitoringService = {
   getDeclineRecords: async (): Promise<FlaggedCandidate[]> =>
-    mapRejectionsToCandidates(await recruitmentService.professionalRejections()),
+    mapRejectionsToCandidates(await recruitmentService.rejectionHistory()),
 
   clearFlag: async (professionalId: number) =>
     recruitmentService.resetProfessionalRejections(professionalId),

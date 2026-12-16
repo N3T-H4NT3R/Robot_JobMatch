@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
 import { declineMonitoringService, FlaggedCandidate } from "@/lib/api/services/decline-monitoring";
+import { BackendApiError } from "@/lib/api/services/backend-request";
 import { AlertTriangle, ShieldCheck, FileText, ChevronDown } from "lucide-react";
 import { toast } from "react-toastify";
 
@@ -12,6 +13,7 @@ export default function AdminDeclineMonitoringPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [visibleHistoryCounts, setVisibleHistoryCounts] = useState<Record<number, number>>({});
   
   // Admin Action State
   const [actionModalId, setActionModalId] = useState<number | null>(null);
@@ -25,6 +27,10 @@ export default function AdminDeclineMonitoringPage() {
     try {
       setRecords(await declineMonitoringService.getDeclineRecords());
     } catch (reason) {
+      if (reason instanceof BackendApiError && reason.status === 403) {
+        setRecords([]);
+        return;
+      }
       const message = reason instanceof Error ? reason.message : "Could not load decline records.";
       setError(message);
       toast.error(message);
@@ -40,6 +46,10 @@ export default function AdminDeclineMonitoringPage() {
       setRecords(data);
     }).catch((error: unknown) => {
       if (!active) return;
+      if (error instanceof BackendApiError && error.status === 403) {
+        setRecords([]);
+        return;
+      }
       const message = error instanceof Error ? error.message : "Could not load decline records.";
       setError(message);
       setIsLoading(false);
@@ -97,10 +107,14 @@ export default function AdminDeclineMonitoringPage() {
                 {/* Summary Row */}
                 <div className="flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center">
                   <div className="flex items-center gap-4">
-                    <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm ${
+                    <div
+                      role="img"
+                      aria-label={`${candidate.name} profile photo`}
+                      style={candidate.photo ? { backgroundImage: `url("${candidate.photo}")` } : undefined}
+                      className={`w-10 h-10 rounded-full bg-cover bg-center flex items-center justify-center font-bold text-sm ${
                       candidate.flagStatus === "Flagged" ? "bg-red-100 text-red-700" : "bg-slate-100 text-slate-600"
                     }`}>
-                      {candidate.name.split(" ").map(n => n[0]).join("")}
+                      {!candidate.photo && candidate.name.split(" ").map(n => n[0]).join("")}
                     </div>
                     <div>
                       <h3 className="font-semibold text-slate-900 flex items-center gap-2">
@@ -111,7 +125,7 @@ export default function AdminDeclineMonitoringPage() {
                           </span>
                         )}
                       </h3>
-                      <p className="text-sm text-slate-500">{candidate.role} • {candidate.declineCount} Qualifying Declines</p>
+                      <p className="text-sm text-slate-500">Rejection Count: {candidate.declineCount}</p>
                     </div>
                   </div>
                   
@@ -132,16 +146,28 @@ export default function AdminDeclineMonitoringPage() {
                       <FileText className="w-4 h-4" /> Decline History
                     </h4>
                     <div className="space-y-3">
-                      {candidate.declineHistory.map((history, i) => (
+                      {candidate.declineHistory.slice(0, visibleHistoryCounts[candidate.id] ?? 4).map((history, i) => (
                         <div key={i} className="flex justify-between items-start bg-white p-3 rounded-lg border border-slate-200 text-sm">
                           <div>
-                            <p className="font-medium text-slate-900">{history.employer}</p>
+                            <p className="font-medium capitalize text-slate-900">{history.employer} · {history.requestType}</p>
                             <p className="mt-1 text-slate-600">{history.reason}</p>
                           </div>
                           <span className="text-xs text-slate-400">{history.date}</span>
                         </div>
                       ))}
                     </div>
+                    {(visibleHistoryCounts[candidate.id] ?? 4) < candidate.declineHistory.length && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setVisibleHistoryCounts((current) => ({
+                          ...current,
+                          [candidate.id]: (current[candidate.id] ?? 4) + 4,
+                        }))}
+                      >
+                        See more
+                      </Button>
+                    )}
 
                     {/* Admin Actions */}
                     {candidate.flagStatus === "Flagged" && (

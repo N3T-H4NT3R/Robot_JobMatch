@@ -2,6 +2,7 @@
 import { adminService } from "./admin";
 import { placementService } from "./placement";
 import { declineMonitoringService } from "./decline-monitoring";
+import { BackendApiError } from "./backend-request";
 
 export interface DashboardFilters {
   category?: string;
@@ -60,7 +61,7 @@ export interface AggregatedMetrics {
   placementsCommenced: number;
   
   // Risk
-  flaggedCandidates: number;
+  flaggedCandidates: number | null;
 }
 
 export const analyticsService = {
@@ -72,7 +73,10 @@ export const analyticsService = {
     const verifications = await adminService.getVerifications();
     const transactions = await adminService.getTransactions();
     const placements = await placementService.getAllPlacements();
-    const declines = await declineMonitoringService.getDeclineRecords();
+    const declines = await declineMonitoringService.getDeclineRecords().catch((error: unknown) => {
+      if (error instanceof BackendApiError && error.status === 403) return null;
+      throw error;
+    });
 
     // --- CANDIDATE METRICS ---
     const candidateVerifications = verifications.filter(v => v.type === "Candidate");
@@ -105,7 +109,7 @@ export const analyticsService = {
     const placementsCommenced = placements.filter(p => p.stage === "Commenced Employment").length;
     
     // --- RISK ---
-    const flaggedCandidates = declines.filter(d => d.flagStatus === "Flagged").length;
+    const flaggedCandidates = declines?.filter(d => d.flagStatus === "Flagged").length ?? null;
 
     return {
       totalCandidates,

@@ -46,7 +46,7 @@ export default function CandidateApplicationsPage() {
   const loadRejections = useCallback(async () => {
     setRejectionError("");
     try {
-      setRejections(await recruitmentService.professionalRejections());
+      setRejections(await recruitmentService.rejectionHistory());
     } catch (reason) {
       setRejectionError(friendlyRequestError(reason));
     }

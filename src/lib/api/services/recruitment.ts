@@ -36,14 +36,17 @@ export interface RecruitmentUsageHistory {
 export interface CandidateRejection {
   id: number;
   organization: number | null;
+  organization_name?: string;
   professional: number;
   professional_name: string;
+  professional_photo?: string | null;
   request_type: "hiring" | "interview";
   reject_type: "declined" | "expired";
   reason: string | null;
   request_date: string;
   rejection_date: string;
-  reject_count_after: number;
+  reject_count_after?: number;
+  rejection_count?: number | string;
 }
 
 const root = "/api/recruitment";
@@ -58,8 +61,7 @@ export const recruitmentService = {
   reviewReschedule: (id: number | string, action: "approve" | "reject") => backendApiRequest<void>(`${root}/interviews/${encodeURIComponent(String(id))}/reschedule/review/`, { method: "POST", ...jsonBody({ action }) }),
   professionalHistory: () => backendApiRequest<unknown>(`${root}/professional-history/`, { method: "GET" }),
   cancel: (id: number | string) => backendApiRequest<{ detail?: string }>(`${root}/applications/${encodeURIComponent(String(id))}/cancel/`, { method: "DELETE" }),
-  organizationRejections: async () => backendApiList(await backendApiRequest<CandidateRejection[] | { results?: CandidateRejection[] }>(`${root}/rejections/organization/`)),
-  professionalRejections: async () => backendApiList(await backendApiRequest<CandidateRejection[] | { results?: CandidateRejection[] }>(`${root}/rejections/professional/`)),
+  rejectionHistory: async () => backendApiList(await backendApiRequest<CandidateRejection[] | { results?: CandidateRejection[] }>(`${root}/rejections/history/`)),
   usage: async (): Promise<RecruitmentUsage | null> => {
     try {
       return await backendApiRequest<RecruitmentUsage>(`${root}/usage/`, { method: "GET" });

@@ -114,6 +114,7 @@ export function DashboardLayout({ children, role }: DashboardLayoutProps) {
       { name: "Interviews", href: "/employer/interviews", icon: Calendar },
       { name: "Subscription", href: "/employer/subscription", icon: FileText },
       { name: "Subscription usage", href: "/employer/subscription-usage", icon: FileText },
+      { name: "Feedback", href: "/employer/feedback", icon: MessageSquareText },
     ],
     admin: [
       { name: "Overview", href: "/admin", icon: LayoutDashboard },

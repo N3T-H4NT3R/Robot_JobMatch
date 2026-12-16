@@ -28,7 +28,7 @@ export default function EmployerApplicationsPage() {
     const [applications, history, rejectionRows] = await Promise.all([
       recruitmentService.organizationApplications(),
       recruitmentService.usageHistory(),
-      recruitmentService.organizationRejections(),
+      recruitmentService.rejectionHistory(),
     ]);
     setItems(applications);
     setUsageHistory(history);
@@ -40,7 +40,7 @@ export default function EmployerApplicationsPage() {
     Promise.all([
       recruitmentService.organizationApplications(),
       recruitmentService.usageHistory(),
-      recruitmentService.organizationRejections(),
+      recruitmentService.rejectionHistory(),
     ]).then(([applications, history, rejectionRows]) => {
       if (!active) return;
       setItems(applications);
