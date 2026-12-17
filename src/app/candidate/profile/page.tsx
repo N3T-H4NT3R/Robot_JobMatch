@@ -6,7 +6,7 @@ import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
 import { ProfessionalRecordsManager } from "@/components/professionals/ProfessionalRecordsManager";
 import { candidateService, CandidateProfile, AvailabilityStatus } from "@/lib/api/services/candidate";
-import { professionalsService, type ProfessionalProfile, type Skill } from "@/lib/api/services/professionals";
+import { availabilityErrorMessage, professionalsService, type ProfessionalProfile, type Skill } from "@/lib/api/services/professionals";
 import { User, CheckCircle2, Clock, AlertCircle, Edit3, Briefcase } from "lucide-react";
 import { toast } from "react-toastify";
 import { BackendApiError } from "@/lib/api/services/backend-request";
@@ -78,12 +78,16 @@ export default function CandidateProfilePage() {
 
   const handleAvailabilityChange = async (newStatus: AvailabilityStatus) => {
     if (!profile) return;
+    if (profile.availability === "employed") {
+      toast.error("Only your organization can change availability while you are employed.");
+      return;
+    }
     setIsUpdatingAvailability(true);
     try {
       await candidateService.updateAvailability(newStatus);
       setProfile({ ...profile, availability: newStatus });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to update availability.");
+      toast.error(availabilityErrorMessage(error, "Could not update availability."));
     } finally {
       setIsUpdatingAvailability(false);
     }
@@ -319,7 +323,7 @@ export default function CandidateProfilePage() {
               <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
                 <div><dt className="text-slate-500">Preferred location</dt><dd className="mt-1 font-medium text-slate-900">{profile.preferredLocation || "No preference"}</dd></div>
                 <div><dt className="text-slate-500">Work arrangement</dt><dd className="mt-1 font-medium text-slate-900">{profile.preferredWorkArrangement}</dd></div>
-                <div><dt className="text-slate-500">Availability</dt><dd className="mt-1"><select aria-label="Current availability" value={profile.availability} onChange={(event) => void handleAvailabilityChange(event.target.value as AvailabilityStatus)} disabled={isUpdatingAvailability} className="w-full max-w-xs rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm capitalize text-slate-900"> <option value="available">Available</option><option value="unavailable">Unavailable</option><option value="employed">Employed</option></select>{isUpdatingAvailability && <span className="ml-2 text-xs text-primary-600">Saving…</span>}</dd></div>
+                <div><dt className="text-slate-500">Availability</dt><dd className="mt-1">{profile.availability === "employed" ? <span className="inline-flex rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium capitalize text-slate-700">Employed</span> : <select aria-label="Current availability" value={profile.availability} onChange={(event) => void handleAvailabilityChange(event.target.value as AvailabilityStatus)} disabled={isUpdatingAvailability} className="w-full max-w-xs rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm capitalize text-slate-900"><option value="available">Available</option><option value="unavailable">Unavailable</option></select>}{isUpdatingAvailability && <span className="ml-2 text-xs text-primary-600">Saving…</span>}{profile.availability === "employed" && <p className="mt-2 max-w-sm text-xs text-slate-500">Only your organization can change availability while you are employed.</p>}</dd></div>
                 <div><dt className="text-slate-500">Employment preference</dt><dd className="mt-1 font-medium text-slate-900">{profile.employmentPreferences.replaceAll("_", " ")}</dd></div>
               </dl>
             </div>

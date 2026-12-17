@@ -7,6 +7,7 @@ const ROUTES: BackendRouteRule[] = [
   { pattern: /^profile\/$/, methods: ["POST"] },
   { pattern: /^profile\/me\/$/, methods: ["GET", "PUT", "PATCH"], timeoutMs: 20_000 },
   { pattern: /^candidate\/$/, methods: ["GET"] },
+  { pattern: /^professionals\/\d+\/change-availability\/$/, methods: ["POST"] },
   { pattern: /^qualifications\/$/, methods: ["GET", "POST"] },
   { pattern: /^qualifications\/\d+\/$/, methods: ["GET", "PUT", "PATCH", "DELETE"] },
   { pattern: /^skills\/$/, methods: ["GET", "POST"] },

@@ -93,6 +93,13 @@ export interface WorkExperienceInput extends Omit<WorkExperience, "id" | "profes
   experience_letter?: File;
 }
 
+export function availabilityErrorMessage(error: unknown, fallback: string) {
+  const message = error instanceof Error ? error.message : fallback;
+  if (/already have a pending availability change request/i.test(message)) return "You already have a pending request.";
+  if (/availability cannot be changed from .* to .*not permitted/i.test(message)) return "That availability change isn’t allowed.";
+  return message;
+}
+
 function fileForm(input: object) {
   const form = new FormData();
   for (const [key, value] of Object.entries(input)) {
@@ -148,6 +155,7 @@ export const professionalsService = {
   deleteExperience: (id: number | string) => backendApiRequest<null>(resource("experiences", id), { method: "DELETE" }),
   adminProfiles: async () => backendApiList(await backendApiRequest<ProfessionalProfile[] | { results?: ProfessionalProfile[] }>(`${root}/admin/profiles/`)),
   adminProfile: (id: number | string) => backendApiRequest<ProfessionalProfile>(`${root}/admin/profiles/${encodeURIComponent(String(id))}/`),
+  changeAvailability: (id: number | string, availability_status: ProfessionalProfile["availability_status"]) => backendApiRequest<unknown>(`${root}/professionals/${encodeURIComponent(String(id))}/change-availability/`, { method: "POST", ...jsonBody({ availability_status }) }),
   verifyProfile: (id: number | string, verification_status: ProfessionalProfile["verification_status"]) => backendApiRequest<{ message: string; data: ProfessionalProfile }>(`${root}/admin/profiles/${encodeURIComponent(String(id))}/verification/`, { method: "PATCH", ...jsonBody({ verification_status }) }),
   adminQualifications: async () => backendApiList(await backendApiRequest<Qualification[] | { results?: Qualification[] }>(`${root}/admin/qualifications/`)),
   adminExperiences: async () => backendApiList(await backendApiRequest<WorkExperience[] | { results?: WorkExperience[] }>(`${root}/admin/experiences/`)),

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { BriefcaseBusiness, ChevronDown, FileText, XCircle } from "lucide-react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
@@ -59,14 +58,14 @@ export default function EmployerApplicationsPage() {
     let active = true;
     Promise.all([
       recruitmentService.organizationApplicationsPage(1, 2),
-      recruitmentService.usageHistoryPage(1, 4),
+      recruitmentService.professionalHistoryPage(1, 4),
       recruitmentService.rejectionHistoryPage(1, 4),
     ]).then(([applications, history, rejectionRows]) => {
       if (!active) return;
       setItems(applications.results);
       setRequestPage(1);
       setHasMoreRequests(applications.hasNext);
-      setUsageHistory(history.results);
+      setUsageHistory(history.results as RecruitmentUsageHistory[]);
       setUsagePage(1);
       setHasMoreUsage(history.hasNext);
       setRejections(rejectionRows.results);
@@ -107,8 +106,8 @@ export default function EmployerApplicationsPage() {
     const nextPage = usagePage + 1;
     setLoadingMoreUsage(true);
     try {
-      const result = await recruitmentService.usageHistoryPage(nextPage, 4);
-      setUsageHistory((current) => [...current, ...result.results]);
+      const result = await recruitmentService.professionalHistoryPage(nextPage, 4);
+      setUsageHistory((current) => [...current, ...(result.results as RecruitmentUsageHistory[])]);
       setUsagePage(nextPage);
       setHasMoreUsage(result.hasNext);
     } catch (reason) {
@@ -207,7 +206,6 @@ export default function EmployerApplicationsPage() {
             {hasMoreRejections && <Button size="sm" variant="outline" isLoading={loadingMoreRejections} disabled={loadingMoreRejections} onClick={() => void showMoreRejections()}>See more</Button>}
           </section>
 
-          <Link className="text-sm font-semibold text-primary-700 hover:underline" href="/employer/search">Search professionals</Link>
         </>}
       </div>
     </DashboardLayout>

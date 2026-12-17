@@ -134,7 +134,6 @@ export const recruitmentService = {
       throw error;
     }
   },
-  usageHistoryPage: (page = 1, pageSize = 4) => recruitmentHistoryPage<RecruitmentUsageHistory>("/usage/history/", page, pageSize),
   rejectionHistoryPage: (page = 1, pageSize = 4) => recruitmentHistoryPage<CandidateRejection>("/rejections/history/", page, pageSize),
   resetProfessionalRejections: (id: number | string) => backendApiRequest<void>(`${root}/admin/professionals/${encodeURIComponent(String(id))}/reset-rejections/`, { method: "POST" }),
 };

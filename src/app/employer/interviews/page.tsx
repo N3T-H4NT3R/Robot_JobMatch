@@ -4,12 +4,85 @@ import { useCallback, useEffect, useState } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
 import { recruitmentService, type JobApplication } from "@/lib/api/services/recruitment";
+import { availabilityErrorMessage, professionalsService, type ProfessionalProfile } from "@/lib/api/services/professionals";
 import { Calendar, CheckCircle2, CheckSquare, Clock, MapPin, User } from "lucide-react";
 import { toast } from "react-toastify";
 import { useAppDialog } from "@/components/ui/useAppDialog";
 
 type Decision = "hired" | "rejected";
 type InterviewAction = "complete" | "accepted" | Decision | "approve-reschedule" | "reject-reschedule";
+type HistoryRecord = Record<string, unknown>;
+
+function record(value: unknown): HistoryRecord | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as HistoryRecord : null;
+}
+
+function historyRows(value: unknown): HistoryRecord[] {
+  if (Array.isArray(value)) return value.map(record).filter((row): row is HistoryRecord => row !== null);
+  const row = record(value);
+  if (!row) return [];
+  for (const key of ["results", "professional_history", "history", "data"]) {
+    if (row[key] !== undefined) return historyRows(row[key]);
+  }
+  return [row];
+}
+
+function relationId(value: unknown): string | null {
+  if (typeof value === "number" || typeof value === "string") return String(value);
+  const related = record(value);
+  return related && (typeof related.id === "number" || typeof related.id === "string") ? String(related.id) : null;
+}
+
+function historyProfessionalName(history: HistoryRecord | undefined) {
+  if (!history) return "";
+  const professional = record(history.professional);
+  const user = record(professional?.user);
+  for (const value of [history.professional_name, history.full_name, history.name, professional?.full_name, professional?.name, user?.full_name, user?.name]) {
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  for (const person of [professional, user, history]) {
+    if (!person) continue;
+    const fullName = [person.first_name, person.middle_name, person.last_name]
+      .filter((part): part is string => typeof part === "string" && Boolean(part.trim()))
+      .join(" ");
+    if (fullName) return fullName;
+  }
+  return "";
+}
+
+function professionalProfileName(profile: ProfessionalProfile) {
+  if (profile.full_name?.trim()) return profile.full_name.trim();
+  const user = typeof profile.user === "object" ? profile.user : null;
+  return [profile.first_name ?? user?.first_name, user?.middle_name, profile.last_name ?? user?.last_name]
+    .filter((part): part is string => typeof part === "string" && Boolean(part.trim()))
+    .join(" ");
+}
+
+function enrichInterviews(applications: JobApplication[], history: unknown) {
+  const rows = historyRows(history);
+  const historyByApplication = new Map<string, HistoryRecord>();
+  const historyByProfessionalOrganization = new Map<string, HistoryRecord>();
+  for (const row of rows) {
+    const applicationId = relationId(row.application);
+    if (applicationId && !historyByApplication.has(applicationId)) historyByApplication.set(applicationId, row);
+    const professionalId = relationId(row.professional);
+    const organizationId = relationId(row.organization ?? row.employer);
+    if (professionalId && organizationId) {
+      const key = `${professionalId}:${organizationId}`;
+      if (!historyByProfessionalOrganization.has(key)) historyByProfessionalOrganization.set(key, row);
+    }
+  }
+  const decisions: Record<number, Decision> = {};
+  const interviews = applications.map((application) => {
+    const event = historyByApplication.get(String(application.id)) ??
+      historyByProfessionalOrganization.get(`${application.professional}:${application.organization}`);
+    const eventType = String(event?.history_type ?? event?.event_type ?? event?.action ?? event?.status ?? "").toLowerCase();
+    if (eventType.includes("hire")) decisions[application.id] = "hired";
+    const professionalName = application.professional_name || historyProfessionalName(event);
+    return professionalName ? { ...application, professional_name: professionalName } : application;
+  });
+  return { interviews, decisions };
+}
 
 function formatDate(value: string) {
   const date = new Date(value);
@@ -22,18 +95,52 @@ export default function EmployerInterviewsPage() {
   const [error, setError] = useState("");
   const [processingId, setProcessingId] = useState<number | null>(null);
   const [decisions, setDecisions] = useState<Record<number, Decision>>({});
-  const { confirm, dialog } = useAppDialog();
+  const [availabilityStatuses, setAvailabilityStatuses] = useState<Record<number, ProfessionalProfile["availability_status"]>>({});
+  const { confirm, prompt, dialog } = useAppDialog();
 
   const loadInterviews = useCallback(async () => {
-    const rows = await recruitmentService.organizationApplications();
-    setInterviews(rows.filter((application) => application.request_type === "interview" || application.request_type === "reschedule_requested"));
+    const [rows, history] = await Promise.all([
+      recruitmentService.organizationApplications(),
+      recruitmentService.professionalHistory(),
+    ]);
+    const interviewRows = rows.filter((application) => application.request_type === "interview" || application.request_type === "reschedule_requested");
+    const enriched = enrichInterviews(interviewRows, history);
+    setInterviews(enriched.interviews);
+    setDecisions((current) => ({ ...current, ...enriched.decisions }));
   }, []);
 
   useEffect(() => {
     let active = true;
-    recruitmentService.organizationApplications()
-      .then((rows) => {
-        if (active) setInterviews(rows.filter((application) => application.request_type === "interview" || application.request_type === "reschedule_requested"));
+    Promise.all([recruitmentService.organizationApplications(), recruitmentService.professionalHistory()])
+      .then(async ([rows, history]) => {
+        if (active) {
+          const interviewRows = rows.filter((application) => application.request_type === "interview" || application.request_type === "reschedule_requested");
+          const enriched = enrichInterviews(interviewRows, history);
+          setInterviews(enriched.interviews);
+          setDecisions(enriched.decisions);
+          const profileEntries = await Promise.all(enriched.interviews
+            .filter((application) => enriched.decisions[application.id] === "hired")
+            .map(async (application) => {
+              try {
+                const profile = await professionalsService.adminProfile(application.professional);
+                return {
+                  applicationId: application.id,
+                  availability: profile.availability_status,
+                  fullName: professionalProfileName(profile),
+                };
+              } catch {
+                return null;
+              }
+            }));
+          const loadedProfiles = profileEntries.flatMap((entry) => entry ? [entry] : []);
+          if (!active) return;
+          const profilesByApplication = new Map(loadedProfiles.map((entry) => [entry.applicationId, entry]));
+          setAvailabilityStatuses(Object.fromEntries(loadedProfiles.map((entry) => [entry.applicationId, entry.availability])));
+          setInterviews((current) => current.map((application) => {
+            const fullName = profilesByApplication.get(application.id)?.fullName;
+            return fullName ? { ...application, professional_name: fullName } : application;
+          }));
+        }
       })
       .catch((reason: unknown) => {
         if (active) setError(reason instanceof Error ? reason.message : "Could not load interviews.");
@@ -46,6 +153,37 @@ export default function EmployerInterviewsPage() {
       active = false;
     };
   }, []);
+
+  const changeCandidateAvailability = async (application: JobApplication, availability: "available") => {
+    const currentAvailability = availabilityStatuses[application.id] ?? "employed";
+    if (currentAvailability === availability) return;
+    const typedName = await prompt({
+      title: "Confirm availability change",
+      description: `To change ${application.professional_name} from ${currentAvailability} to ${availability}, enter the candidate’s full name.`,
+      inputLabel: `Type “${application.professional_name}” to confirm`,
+      inputPlaceholder: "Candidate full name",
+      confirmLabel: "Set as available",
+      required: true,
+    });
+    const normalizeName = (name: string) => name.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+    if (!typedName || normalizeName(typedName) !== normalizeName(application.professional_name)) {
+      if (typedName !== null) toast.error("The name didn’t match. Availability was not changed.");
+      return;
+    }
+    setProcessingId(application.id);
+    setError("");
+    try {
+      await professionalsService.changeAvailability(application.professional, availability);
+      setAvailabilityStatuses((current) => ({ ...current, [application.id]: availability }));
+      toast.success(`${application.professional_name} is now ${availability}.`);
+    } catch (reason) {
+      const message = availabilityErrorMessage(reason, "Could not update candidate availability.");
+      setError(message);
+      toast.error(message);
+    } finally {
+      setProcessingId(null);
+    }
+  };
 
   const runAction = async (application: JobApplication, action: InterviewAction) => {
     const confirmation = action === "complete"
@@ -79,21 +217,21 @@ export default function EmployerInterviewsPage() {
       } else if (action === "hired") {
         await recruitmentService.markHired(application.id);
         setDecisions((current) => ({ ...current, [application.id]: "hired" }));
-        toast.success(`${application.professional_name} marked as hired.`);
         try {
-          await recruitmentService.professionalHistory();
+          const profile = await professionalsService.adminProfile(application.professional);
+          setAvailabilityStatuses((current) => ({ ...current, [application.id]: profile.availability_status }));
+          const fullName = professionalProfileName(profile);
+          if (fullName) {
+            setInterviews((current) => current.map((item) => item.id === application.id ? { ...item, professional_name: fullName } : item));
+          }
         } catch {
-          toast.error("The candidate was hired, but professional history could not be refreshed.");
+          // The hire is saved even if the availability details cannot be refreshed.
         }
+        toast.success(`${application.professional_name} marked as hired.`);
       } else {
         await recruitmentService.respond(application.id, { action: "declined" });
         setDecisions((current) => ({ ...current, [application.id]: "rejected" }));
         toast.success(`${application.professional_name} was rejected.`);
-        try {
-          await recruitmentService.professionalHistory();
-        } catch {
-          toast.error("The candidate was rejected, but professional history could not be refreshed.");
-        }
       }
     } catch (reason: unknown) {
       const message = reason instanceof Error ? reason.message : "Could not update this interview.";
@@ -143,7 +281,9 @@ export default function EmployerInterviewsPage() {
                   <div className="flex-1 space-y-4">
                     <div>
                       <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                        hasRescheduleRequest
+                        decision === "hired"
+                          ? "bg-emerald-100 text-emerald-700"
+                          : hasRescheduleRequest
                           ? "bg-primary-100 text-primary-800"
                           : interview.status === "pending"
                           ? "bg-amber-100 text-amber-700"
@@ -151,7 +291,7 @@ export default function EmployerInterviewsPage() {
                             ? "bg-emerald-100 text-emerald-700"
                             : "bg-slate-100 text-slate-700"
                       }`}>
-                        {hasRescheduleRequest ? "Reschedule requested" : isAccepted ? "Accepted" : isInterviewed ? "Interviewed" : interview.status}
+                        {decision === "hired" ? "Hired" : hasRescheduleRequest ? "Reschedule requested" : isAccepted ? "Accepted" : isInterviewed ? "Interviewed" : interview.status}
                       </span>
                       <h2 className="mt-2 text-xl font-bold text-slate-900">{interview.description || "Interview request"}</h2>
                       <p className="mt-1 flex items-center gap-1 text-sm font-medium text-primary-600">
@@ -159,7 +299,7 @@ export default function EmployerInterviewsPage() {
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 pt-2">
                       <div className="flex items-center gap-2 text-sm text-slate-600">
                         <Calendar className="h-4 w-4 text-slate-400" /> Requested {formatDate(interview.request_date)}
                       </div>
@@ -177,7 +317,7 @@ export default function EmployerInterviewsPage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-col justify-center gap-2 border-t border-slate-100 pt-4 md:w-52 md:border-l md:border-t-0 md:pl-6 md:pt-0">
+                  <div className="flex flex-col justify-center gap-2 border-t border-slate-100 pt-4 md:w-52 md:self-stretch md:border-l md:border-t-0 md:pl-6 md:pt-0">
                     {hasRescheduleRequest && !decision && <>
                       <div className="rounded-lg bg-primary-50 p-3 text-center text-primary-700">
                         <Clock className="mx-auto mb-1 h-6 w-6" />
@@ -220,10 +360,22 @@ export default function EmployerInterviewsPage() {
                     )}
 
                     {decision && (
-                      <div className={`rounded-lg p-3 text-center ${decision === "hired" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>
-                        <CheckCircle2 className="mx-auto mb-1 h-6 w-6" />
-                        <p className="text-sm font-medium">{decision === "hired" ? "Hired" : "Rejected"}</p>
-                      </div>
+                      <>
+                        <div className={`rounded-lg p-3 text-center ${decision === "hired" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>
+                          <CheckCircle2 className="mx-auto mb-1 h-6 w-6" />
+                          <p className="text-sm font-medium">{decision === "hired" ? "Hired" : "Rejected"}</p>
+                        </div>
+                        {decision === "hired" && <>
+                          <div className="space-y-1.5 text-left">
+                            <p className="text-xs font-medium text-slate-500">Current availability</p>
+                            <p className="text-sm font-semibold capitalize text-slate-800">{availabilityStatuses[interview.id] ?? "employed"}</p>
+                            {availabilityStatuses[interview.id] === "employed" && <select aria-label={`Change availability for ${interview.professional_name}`} value="" disabled={isBusy} onChange={() => void changeCandidateAvailability(interview, "available")} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800">
+                              <option value="" disabled>Choose a change</option>
+                              <option value="available">Make available</option>
+                            </select>}
+                          </div>
+                        </>}
+                      </>
                     )}
                   </div>
                 </article>

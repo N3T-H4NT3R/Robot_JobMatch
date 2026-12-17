@@ -5,7 +5,7 @@ import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
 import { recruitmentService } from "@/lib/api/services/recruitment";
 import { resolveMediaUrl } from "@/lib/api/services/media-url";
-import { Building2, CheckCircle2, Clock, MapPin } from "lucide-react";
+import { Building2, CalendarDays, CheckCircle2, Clock, MapPin } from "lucide-react";
 
 type HistoryRecord = Record<string, unknown>;
 type PlacementView = {
@@ -40,24 +40,24 @@ function recordText(record: HistoryRecord, keys: string[]) {
 }
 
 function organizationName(record: HistoryRecord) {
-  const directName = recordText(record, ["organization_name", "company_name", "hospital_name", "facility_name"]);
+  const directName = recordText(record, ["organization_name", "company_name", "hospital_name", "facility_name", "employer_name"]);
   if (directName) return directName;
   for (const key of ["organization", "employer", "company", "facility"]) {
     const related = asRecord(record[key]);
     if (!related) continue;
-    const relatedName = recordText(related, ["organization_name", "company_name", "hospital_name", "facility_name"]);
+    const relatedName = recordText(related, ["organization_name", "company_name", "hospital_name", "facility_name", "employer_name", "name"]);
     if (relatedName) return relatedName;
   }
   return "Organization name";
 }
 
 function organizationLogo(record: HistoryRecord) {
-  const directLogo = recordText(record, ["organization_logo", "employer_logo", "company_logo", "logo"]);
+  const directLogo = recordText(record, ["organization_logo", "organization_logo_url", "employer_logo", "company_logo", "logo"]);
   if (directLogo) return resolveMediaUrl(directLogo);
   for (const key of ["organization", "employer", "company", "facility"]) {
     const related = asRecord(record[key]);
     if (!related) continue;
-    const logo = recordText(related, ["organization_logo", "employer_logo", "company_logo", "logo", "image"]);
+    const logo = recordText(related, ["organization_logo", "organization_logo_url", "employer_logo", "company_logo", "logo", "logo_url", "image", "image_url"]);
     if (logo) return resolveMediaUrl(logo);
   }
   return "";
@@ -86,7 +86,7 @@ function formatDate(value: string) {
 
 function mapHistory(payload: unknown, offset = 0): PlacementView[] {
   return getHistoryRows(payload).map((row, index) => {
-    const status = recordText(row, ["status", "employment_status", "stage", "action"]);
+    const status = recordText(row, ["history_type", "history_type_display", "event_type", "status", "employment_status", "stage", "action"]);
     return {
       id: String(row.id ?? row.pk ?? offset + index),
       title: recordText(row, ["position_title", "job_title", "position", "role", "title"]) || "Professional placement",
@@ -94,7 +94,7 @@ function mapHistory(payload: unknown, offset = 0): PlacementView[] {
       organizationLogo: organizationLogo(row),
       location: recordText(row, ["location", "address", "work_location", "city"]),
       status: formatStatus(status),
-      startDate: recordText(row, ["employment_start_date", "start_date", "hired_at", "created_at"]),
+      startDate: recordText(row, ["event_date", "employment_start_date", "start_date", "hired_at", "created_at"]),
     };
   });
 }
@@ -146,36 +146,45 @@ export default function CandidatePlacementsPage() {
 
   return (
     <DashboardLayout role="candidate">
-      <div className="mx-auto max-w-3xl space-y-6">
+      <div className="mx-auto max-w-4xl space-y-7">
         <header>
-          <h1 className="text-2xl font-bold text-slate-900">My Placements</h1>
-          <p className="mt-1 text-sm text-slate-500">Confirm your employment status to complete the process.</p>
+          <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary-700">Career activity</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-950">My Placements</h1>
+          <p className="mt-2 text-sm text-slate-600">Your hiring and interview history, reported by organizations.</p>
         </header>
 
         {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         {isLoading ? <p role="status" className="py-8 text-sm text-slate-500">Loading placements...</p> : placements.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">No placement history found.</p> : (
-          <div className="scrollbar-hidden max-h-[70vh] space-y-4 overflow-y-auto overscroll-contain pr-1">
+          <div className="scrollbar-hidden max-h-[75vh] space-y-5 overflow-y-auto overscroll-contain pr-1">
             {placements.map((placement) => {
               const isHired = /hired|commenced|confirmed|employed/i.test(placement.status);
+              const isInterview = /interview/i.test(placement.status);
               return (
-                <article key={placement.id} className="group rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-white to-primary-50/30 p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-md sm:p-6">
-                  <div className="mb-5 flex items-start justify-between gap-3">
-                    <div>
-                      <h2 className="text-lg font-bold text-slate-900">{placement.title}</h2>
-                      <p className="mt-1 flex items-center gap-2 text-sm font-medium text-primary-600">
-                        <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-white text-primary-700 shadow-sm sm:h-16 sm:w-16">
-                          {placement.organizationLogo ? <span role="img" aria-label={`${placement.employer} logo`} className="h-full w-full rounded-2xl bg-cover bg-center bg-no-repeat" style={{ backgroundImage: `url("${placement.organizationLogo}")` }} /> : <Building2 className="h-6 w-6" />}
+                <article key={placement.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-primary-200 hover:shadow-md">
+                  <div className="bg-gradient-to-r from-primary-50/80 via-white to-white p-5 sm:p-7">
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div className="flex min-w-0 items-center gap-4">
+                        <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-white text-primary-700 shadow-sm sm:h-20 sm:w-20">
+                          {placement.organizationLogo ? <span role="img" aria-label={`${placement.employer} logo`} className="h-full w-full rounded-2xl bg-cover bg-center bg-no-repeat" style={{ backgroundImage: `url("${placement.organizationLogo}")` }} /> : <Building2 className="h-7 w-7" />}
                         </span>
-                        {placement.employer}
-                      </p>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{placement.title}</p>
+                          <h2 className="mt-1 truncate text-xl font-bold text-slate-950">{placement.employer}</h2>
+                          {placement.location && <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-600"><MapPin className="h-4 w-4 shrink-0" />{placement.location}</p>}
+                        </div>
+                      </div>
+                      <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${isHired ? "bg-emerald-100 text-emerald-800" : isInterview ? "bg-blue-100 text-blue-800" : "bg-amber-100 text-amber-800"}`}>
+                        {isHired ? <CheckCircle2 className="h-3.5 w-3.5" /> : isInterview ? <CalendarDays className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
+                        {placement.status}
+                      </span>
                     </div>
-                    <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${isHired ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{placement.status}</span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-600">
-                    {placement.location && <span className="flex items-center gap-1"><MapPin className="h-4 w-4" />{placement.location}</span>}
-                    {placement.startDate && <span className="flex items-center gap-1"><Clock className="h-4 w-4" />Start: {formatDate(placement.startDate)}</span>}
+                  <div className="grid gap-3 border-t border-slate-100 p-5 sm:grid-cols-1 sm:p-6">
+                    <div className="rounded-xl bg-slate-50 p-4">
+                      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">History date</p>
+                      <p className="mt-1 flex items-center gap-2 text-sm font-semibold text-slate-800"><CalendarDays className="h-4 w-4 text-primary-700" />{placement.startDate ? formatDate(placement.startDate) : "Not provided"}</p>
+                    </div>
                   </div>
-                  {isHired && <div className="mt-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-800"><CheckCircle2 className="h-5 w-5 text-emerald-600" />Employment confirmed.</div>}
                 </article>
               );
             })}

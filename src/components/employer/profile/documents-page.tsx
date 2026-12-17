@@ -2,14 +2,13 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowLeft, FileText, Trash2 } from "lucide-react";
+import { ArrowLeft, FileText } from "lucide-react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
 import { FieldErrors, FormErrors } from "@/components/forms/ApiErrors";
 import { normalizeApiErrors, type NormalizedApiErrors } from "@/lib/api/errors";
 import { organizationApi, OrganizationApiError, type OrganizationDocument, type OrganizationDocumentType } from "@/lib/api/services/organization";
 import { toast } from "react-toastify";
-import { useAppDialog } from "@/components/ui/useAppDialog";
 
 const EMPTY_ERRORS: NormalizedApiErrors = { fieldErrors: {}, formErrors: [] };
 const DOCUMENT_TYPES: { value: OrganizationDocumentType; label: string }[] = [
@@ -47,7 +46,6 @@ export default function OrganizationDocumentsPage() {
   const [documentErrors, setDocumentErrors] = useState(EMPTY_ERRORS);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
-  const { confirm, dialog } = useAppDialog();
 
   useEffect(() => {
     let active = true;
@@ -128,20 +126,6 @@ export default function OrganizationDocumentsPage() {
     finally { setBusyDocumentId(null); }
   };
 
-  const deleteDocument = async (document: OrganizationDocument) => {
-    if (!await confirm({ title: "Delete document", description: `Delete the ${document.document_type.replaceAll("_", " ")} document? This action cannot be undone.`, confirmLabel: "Delete document", danger: true })) return;
-    setBusyDocumentId(document.id);
-    setDocumentErrors(EMPTY_ERRORS);
-    setErrorMessage("");
-    try {
-      await organizationApi.deleteDocument(document.id);
-      setDocuments((rows) => rows.filter((item) => item.id !== document.id));
-      if (editingDocument?.id === document.id) setEditingDocument(null);
-      setSuccessMessage("Organization document deleted.");
-    } catch (error) { setDocumentErrors(errorState(error)); }
-    finally { setBusyDocumentId(null); }
-  };
-
   return (
     <DashboardLayout role="employer">
       <div className="mx-auto max-w-4xl space-y-6">
@@ -164,12 +148,11 @@ export default function OrganizationDocumentsPage() {
 
           <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
             <h2 className="text-lg font-semibold text-slate-900">Uploaded documents</h2>
-            {documents.length ? <div className="divide-y divide-slate-100">{documents.map((document) => <article key={document.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div><p className="font-medium capitalize text-slate-900">{document.document_type.replaceAll("_", " ")}</p><p className="mt-1 text-xs capitalize text-slate-500">Status: {document.verification_status} · Added {new Date(document.created_at).toLocaleDateString()}</p></div><div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" onClick={() => beginDocumentEdit(document)}>Edit</Button><a href={document.document_file} target="_blank" rel="noreferrer" className="inline-flex items-center rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Open file</a><Button type="button" size="sm" variant="danger" disabled={busyDocumentId !== null} onClick={() => deleteDocument(document)}><Trash2 className="mr-1 h-4 w-4" />Delete</Button></div></article>)}</div> : <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">No documents uploaded yet.</p>}
+            {documents.length ? <div className="divide-y divide-slate-100">{documents.map((document) => <article key={document.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div><p className="font-medium capitalize text-slate-900">{document.document_type.replaceAll("_", " ")}</p><p className="mt-1 text-xs capitalize text-slate-500">Status: {document.verification_status} · Added {new Date(document.created_at).toLocaleDateString()}</p></div><div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" onClick={() => beginDocumentEdit(document)}>Edit</Button><a href={document.document_file} target="_blank" rel="noreferrer" className="inline-flex items-center rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Open file</a></div></article>)}</div> : <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">No documents uploaded yet.</p>}
             {editingDocument && <form onSubmit={updateDocument} className="space-y-3 rounded-xl border border-slate-200 p-4"><h3 className="font-semibold text-slate-900">Update document</h3><label className="block text-sm font-medium text-slate-700">Document type<select value={editDocumentType} onChange={(event) => setEditDocumentType(event.target.value as OrganizationDocumentType)} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5">{DOCUMENT_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label><label className="block text-sm font-medium text-slate-700">Replace file (optional)<input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => setEditDocumentFile(event.target.files?.[0] ?? null)} className="mt-1.5 block w-full rounded-xl border border-slate-300 p-2" /></label><FormErrors errors={documentErrors} /><div className="flex gap-2"><Button type="submit" size="sm" isLoading={busyDocumentId === editingDocument.id} disabled={busyDocumentId !== null}>Save document</Button><Button type="button" size="sm" variant="outline" onClick={() => setEditingDocument(null)}>Cancel</Button></div></form>}
             <FormErrors errors={documentErrors} />
           </section>
         </>}
-        {dialog}
       </div>
     </DashboardLayout>
   );
