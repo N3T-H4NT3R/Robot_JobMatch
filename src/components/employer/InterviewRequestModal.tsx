@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { X, Calendar, Clock3, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { recruitmentService } from "@/lib/api/services/recruitment";
+import { BackendApiError } from "@/lib/api/services/backend-request";
 import { addisAbabaDateTimeToISO, todayISO } from "@/lib/date";
 import { toast } from "react-toastify";
 
@@ -59,6 +60,14 @@ export function InterviewRequestModal({ isOpen, onClose, candidateName, candidat
       toast.success(`Interview request sent to ${candidateName}.`);
       onClose();
     } catch (error) {
+      if (error instanceof BackendApiError) {
+        console.error("Interview request failed.", {
+          status: error.status,
+          response: error.data,
+        });
+      } else {
+        console.error("Interview request failed.", error);
+      }
       toast.error(error instanceof Error ? error.message : "Failed to send request.");
     } finally {
       setIsSubmitting(false);

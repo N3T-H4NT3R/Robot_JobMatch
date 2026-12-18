@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BriefcaseBusiness, ChevronDown, FileText, XCircle } from "lucide-react";
+import { BriefcaseBusiness, ChevronDown, FileText } from "lucide-react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
 import { recruitmentService, type CandidateRejection, type JobApplication, type RecruitmentUsageHistory } from "@/lib/api/services/recruitment";
@@ -22,7 +22,6 @@ export default function EmployerApplicationsPage() {
   const [rejections, setRejections] = useState<CandidateRejection[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
-  const [busyId, setBusyId] = useState<number | null>(null);
   const [requestPage, setRequestPage] = useState(1);
   const [hasMoreRequests, setHasMoreRequests] = useState(false);
   const [loadingMoreRequests, setLoadingMoreRequests] = useState(false);
@@ -56,23 +55,30 @@ export default function EmployerApplicationsPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
+    Promise.allSettled([
       recruitmentService.organizationApplicationsPage(1, 2),
       recruitmentService.professionalHistoryPage(1, 4),
       recruitmentService.rejectionHistoryPage(1, 4),
-    ]).then(([applications, history, rejectionRows]) => {
+    ]).then(([applicationsResult, historyResult, rejectionResult]) => {
       if (!active) return;
+      if (applicationsResult.status === "rejected") {
+        setError(errorMessage(applicationsResult.reason, "Could not load recruitment requests."));
+        return;
+      }
+      const applications = applicationsResult.value;
       setItems(applications.results);
       setRequestPage(1);
       setHasMoreRequests(applications.hasNext);
-      setUsageHistory(history.results as RecruitmentUsageHistory[]);
-      setUsagePage(1);
-      setHasMoreUsage(history.hasNext);
-      setRejections(rejectionRows.results);
-      setRejectionPage(1);
-      setHasMoreRejections(rejectionRows.hasNext);
-    }).catch((reason: unknown) => {
-      if (active) setError(errorMessage(reason, "Could not load recruitment data."));
+      if (historyResult.status === "fulfilled") {
+        setUsageHistory(historyResult.value.results as RecruitmentUsageHistory[]);
+        setUsagePage(1);
+        setHasMoreUsage(historyResult.value.hasNext);
+      }
+      if (rejectionResult.status === "fulfilled") {
+        setRejections(rejectionResult.value.results);
+        setRejectionPage(1);
+        setHasMoreRejections(rejectionResult.value.hasNext);
+      }
     }).finally(() => {
       if (active) {
         setIsLoading(false);
@@ -136,22 +142,6 @@ export default function EmployerApplicationsPage() {
     }
   };
 
-  const cancel = async (id: number) => {
-    setBusyId(id);
-    setError("");
-    try {
-      await recruitmentService.cancel(id);
-      toast.success("Request cancelled.");
-      setItems((current) => current.filter((item) => item.id !== id));
-    } catch (reason) {
-      const message = errorMessage(reason, "Could not cancel request.");
-      setError(message);
-      toast.error(message);
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   return (
     <DashboardLayout role="employer">
       <div className="mx-auto max-w-5xl space-y-6">
@@ -169,7 +159,6 @@ export default function EmployerApplicationsPage() {
               {items.map((item) => (
                 <article key={item.id} className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
                   <div><h3 className="font-semibold capitalize">{item.request_type.replaceAll("_", " ")} · {item.professional_name}</h3><p className="text-sm text-slate-600">{item.description}</p><p className="mt-1 text-xs capitalize text-slate-500">Status: {item.status} · Deadline: {new Date(item.deadline).toLocaleString()}</p></div>
-                  {item.status === "pending" && <Button size="sm" variant="outline" isLoading={busyId === item.id} disabled={busyId !== null} onClick={() => void cancel(item.id)}><XCircle className="mr-1 h-4 w-4" />Cancel</Button>}
                 </article>
               ))}
               {hasMoreRequests && <div className="flex justify-center py-2"><Button size="sm" variant="outline" isLoading={loadingMoreRequests} disabled={loadingMoreRequests} onClick={() => void showMoreRequests()}>Show 2 more</Button></div>}

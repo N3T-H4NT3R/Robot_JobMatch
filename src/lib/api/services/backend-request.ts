@@ -32,7 +32,13 @@ export async function backendApiRequest<T>(path: string, init: RequestInit = {})
       .find((value): value is string => typeof value === "string" && value.length > 0)
       ?? validationMessage(payload)
       ?? (typeof payload === "string" && payload ? payload : "The request could not be completed. Please check the information and try again.");
-    const safeMessage = /method\s+["']?GET["']?\s+not allowed/i.test(message)
+    // Django exception class names can leak through DEBUG/error handlers in a
+    // production response. They are not useful to the user and often indicate
+    // an unhandled server error rather than invalid form input.
+    const isServerException = response.status >= 500 || /^(AttributeError|IntegrityError|DoesNotExist|TypeError|KeyError|NameError|ValueError)(\b|:)/i.test(message.trim());
+    const safeMessage = isServerException
+      ? "The request could not be completed. Please try again. If the problem continues, contact support."
+      : /method\s+["']?GET["']?\s+not allowed/i.test(message)
       ? "This information is unavailable right now. Please try again."
       : /^Request failed \(\d+\)\.?$/.test(message)
         ? "The request could not be completed. Please check the information and try again."
