@@ -4,10 +4,11 @@ import { useState, useEffect } from "react";
 import type { FormEvent } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
+import { useAppDialog } from "@/components/ui/useAppDialog";
 import { ProfessionalRecordsManager } from "@/components/professionals/ProfessionalRecordsManager";
 import { candidateService, CandidateProfile, AvailabilityStatus } from "@/lib/api/services/candidate";
 import { availabilityErrorMessage, professionalsService, type ProfessionalProfile, type Skill } from "@/lib/api/services/professionals";
-import { User, CheckCircle2, Clock, AlertCircle, Edit3, Briefcase } from "lucide-react";
+import { User, CheckCircle2, Clock, AlertCircle, Edit3, Briefcase, FileCheck2, Upload } from "lucide-react";
 import { toast } from "react-toastify";
 import { BackendApiError } from "@/lib/api/services/backend-request";
 import Link from "next/link";
@@ -24,7 +25,35 @@ type ProfileEditDraft = {
   profilePicture: File | null;
   idFrontFile: File | null;
   idBackFile: File | null;
+  professionalLicenseFile: File | null;
+  crimeClearanceFile: File | null;
 };
+
+type ProfileFileFieldProps = {
+  id: string;
+  label: string;
+  accept: string;
+  file: File | null;
+  onSelect: (file: File | null) => void;
+  currentUrl?: string;
+  currentLabel?: string;
+  hint: string;
+};
+
+function ProfileFileField({ id, label, accept, file, onSelect, currentUrl, currentLabel, hint }: ProfileFileFieldProps) {
+  return (
+    <div className="block min-w-0 text-sm font-medium text-slate-700">
+      <span>{label}</span>
+      {currentUrl && <a href={currentUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 underline underline-offset-2"><FileCheck2 className="h-4 w-4" />{currentLabel ?? "Open current file"}</a>}
+      <label htmlFor={id} className="group mt-2 flex min-w-0 cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-3 transition hover:border-primary-400 hover:bg-primary-50/60 focus-within:ring-2 focus-within:ring-primary-200 sm:p-4">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-primary-700 shadow-sm ring-1 ring-slate-200 transition group-hover:bg-primary-50"><Upload className="h-5 w-5" /></span>
+        <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-slate-800">{file?.name ?? "Choose a file to upload"}</span><span className="mt-0.5 block text-xs font-normal text-slate-500">{hint}</span></span>
+        <span className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition group-hover:border-primary-200 group-hover:text-primary-700">Browse</span>
+      </label>
+      <input id={id} type="file" accept={accept} className="sr-only" onChange={(event) => onSelect(event.target.files?.[0] ?? null)} />
+    </div>
+  );
+}
 
 export default function CandidateProfilePage() {
   const [profile, setProfile] = useState<CandidateProfile | null>(null);
@@ -37,8 +66,9 @@ export default function CandidateProfilePage() {
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [availableSkills, setAvailableSkills] = useState<Skill[]>([]);
   const [skillsLoadError, setSkillsLoadError] = useState("");
-  const [profileDraft, setProfileDraft] = useState<ProfileEditDraft>({ professionalCategory: "", professionalSummary: "", currentLocation: "", preferredLocation: "", preferredWorkArrangement: "Full-time", dateOfBirth: "", gender: "female", skills: [], profilePicture: null, idFrontFile: null, idBackFile: null });
+  const [profileDraft, setProfileDraft] = useState<ProfileEditDraft>({ professionalCategory: "", professionalSummary: "", currentLocation: "", preferredLocation: "", preferredWorkArrangement: "Full-time", dateOfBirth: "", gender: "female", skills: [], profilePicture: null, idFrontFile: null, idBackFile: null, professionalLicenseFile: null, crimeClearanceFile: null });
   const [recordsMode, setRecordsMode] = useState<"qualification" | "experience" | null>(null);
+  const { confirm, dialog } = useAppDialog();
 
   useEffect(() => {
     let active = true;
@@ -117,12 +147,20 @@ export default function CandidateProfilePage() {
       profilePicture: null,
       idFrontFile: null,
       idBackFile: null,
+      professionalLicenseFile: null,
+      crimeClearanceFile: null,
     });
     setIsEditing(true);
   };
 
   const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const confirmed = await confirm({
+      title: "Save profile changes?",
+      description: "Your updated professional information and any replacement documents will be saved to your profile.",
+      confirmLabel: "Save changes",
+    });
+    if (!confirmed) return;
     setIsSavingProfile(true);
     try {
       const category = /nurse/i.test(profileDraft.professionalCategory) ? "nurse" : /midwife/i.test(profileDraft.professionalCategory) ? "midwife" : /caregiver/i.test(profileDraft.professionalCategory) ? "caregiver" : "other";
@@ -139,6 +177,8 @@ export default function CandidateProfilePage() {
         profile_picture: profileDraft.profilePicture ?? undefined,
         id_front: profileDraft.idFrontFile ?? undefined,
         id_back: profileDraft.idBackFile ?? undefined,
+        license: profileDraft.professionalLicenseFile ?? undefined,
+        crime_letter: profileDraft.crimeClearanceFile ?? undefined,
       });
       setProfile(await candidateService.getMyProfile());
       setIsEditing(false);
@@ -187,17 +227,18 @@ export default function CandidateProfilePage() {
 
   return (
     <DashboardLayout role="candidate">
-      <div className="mx-auto w-full max-w-5xl space-y-5 sm:space-y-6">
+      {dialog}
+      <div className="mx-auto w-full min-w-0 max-w-5xl space-y-5 sm:space-y-6">
         
         {/* Header */}
-        <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div className="flex min-w-0 flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div className="flex min-w-0 items-center gap-4">
             <div aria-label={profile.profilePhotoUrl ? "Profile photo" : "Profile initials"} role="img" style={profile.profilePhotoUrl ? { backgroundImage: `url("${profile.profilePhotoUrl}")` } : undefined} className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-primary-50 bg-cover bg-center text-lg font-bold text-primary-700 sm:h-16 sm:w-16">
               {!profile.profilePhotoUrl && (profile.fullName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase() || "C")}
             </div>
             <div className="min-w-0">
               <h1 className="truncate text-xl font-bold text-slate-900 sm:text-2xl">{profile.fullName}</h1>
-              <p className="mt-1 text-sm text-slate-500">{profile.professionalCategory || "Professional"} · Candidate profile</p>
+              <p className="mt-1 break-words text-sm leading-5 text-slate-500">{profile.professionalCategory || "Professional"} · Candidate profile</p>
             </div>
           </div>
           <Button type="button" variant="outline" className="w-full gap-2 sm:w-auto" onClick={() => isEditing ? setIsEditing(false) : startEditing()}><Edit3 className="h-4 w-4" /> {isEditing ? "Cancel editing" : "Edit Profile"}</Button>
@@ -236,7 +277,7 @@ export default function CandidateProfilePage() {
         <div className="space-y-4 sm:space-y-5">
           {/* Main Info */}
           <div className="space-y-4 sm:space-y-5">
-            {isEditing ? <form onSubmit={saveProfile} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            {isEditing ? <form onSubmit={saveProfile} className="min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
               <h2 className="text-lg font-semibold text-slate-900">Edit professional information</h2>
               <label className="block text-sm font-medium text-slate-700">Date of birth
                 <input type="date" value={profileDraft.dateOfBirth} onChange={(event) => setProfileDraft((draft) => ({ ...draft, dateOfBirth: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
@@ -244,15 +285,11 @@ export default function CandidateProfilePage() {
               <label className="block text-sm font-medium text-slate-700">Gender
                 <select value={profileDraft.gender} onChange={(event) => setProfileDraft((draft) => ({ ...draft, gender: event.target.value as "male" | "female" }))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"><option value="female">Female</option><option value="male">Male</option></select>
               </label>
-              <label className="block text-sm font-medium text-slate-700">Profile photo (JPG or PNG)
-                <input type="file" accept="image/jpeg,image/png" onChange={(event) => setProfileDraft((draft) => ({ ...draft, profilePicture: event.target.files?.[0] ?? null }))} className="mt-1 block w-full rounded-lg border border-slate-300 p-2" />
-              </label>
-              <label className="block text-sm font-medium text-slate-700">ID front (optional replacement)
-                <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => setProfileDraft((draft) => ({ ...draft, idFrontFile: event.target.files?.[0] ?? null }))} className="mt-1 block w-full rounded-lg border border-slate-300 p-2" />
-              </label>
-              <label className="block text-sm font-medium text-slate-700">ID back (optional replacement)
-                <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => setProfileDraft((draft) => ({ ...draft, idBackFile: event.target.files?.[0] ?? null }))} className="mt-1 block w-full rounded-lg border border-slate-300 p-2" />
-              </label>
+              <ProfileFileField id="profile-photo-file" label="Profile photo" accept="image/jpeg,image/png" hint="JPG or PNG image" file={profileDraft.profilePicture} currentUrl={profile.profilePhotoUrl} currentLabel="Open current profile photo" onSelect={(file) => setProfileDraft((draft) => ({ ...draft, profilePicture: file }))} />
+              <ProfileFileField id="id-front-file" label="ID front (optional replacement)" accept=".pdf,.jpg,.jpeg,.png" hint="PDF, JPG, JPEG, or PNG" file={profileDraft.idFrontFile} currentUrl={profile.documents.find((document) => document.name === "ID front")?.url} currentLabel="Open current ID front" onSelect={(file) => setProfileDraft((draft) => ({ ...draft, idFrontFile: file }))} />
+              <ProfileFileField id="id-back-file" label="ID back (optional replacement)" accept=".pdf,.jpg,.jpeg,.png" hint="PDF, JPG, JPEG, or PNG" file={profileDraft.idBackFile} currentUrl={profile.documents.find((document) => document.name === "ID back")?.url} currentLabel="Open current ID back" onSelect={(file) => setProfileDraft((draft) => ({ ...draft, idBackFile: file }))} />
+              <ProfileFileField id="professional-license-file" label="Professional license (optional replacement)" accept=".pdf,.jpg,.jpeg,.png" hint="PDF, JPG, JPEG, or PNG" file={profileDraft.professionalLicenseFile} currentUrl={profile.documents.find((document) => document.name === "Professional license")?.url} currentLabel="Open current professional license" onSelect={(file) => setProfileDraft((draft) => ({ ...draft, professionalLicenseFile: file }))} />
+              <ProfileFileField id="crime-clearance-file" label="Crime clearance letter (optional replacement)" accept=".pdf,.jpg,.jpeg,.png" hint="PDF, JPG, JPEG, or PNG" file={profileDraft.crimeClearanceFile} currentUrl={profile.documents.find((document) => document.name === "Crime clearance letter")?.url} currentLabel="Open current crime clearance letter" onSelect={(file) => setProfileDraft((draft) => ({ ...draft, crimeClearanceFile: file }))} />
               <div className="text-sm font-medium text-slate-700">
                 <p className="mb-1">Skills</p>
                 {availableSkills.length ? <div className="flex flex-wrap gap-2 rounded-lg border border-slate-200 p-3">{availableSkills.map((skill) => <label key={skill.id} className="flex cursor-pointer items-center gap-2 rounded-full bg-slate-50 px-3 py-1.5 text-sm"><input type="checkbox" checked={profileDraft.skills.includes(skill.name)} onChange={(event) => setProfileDraft((draft) => ({ ...draft, skills: event.target.checked ? [...draft.skills, skill.name] : draft.skills.filter((name) => name !== skill.name) }))} />{skill.name}</label>)}</div> : <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{skillsLoadError || "No skills are available yet."}</p>}

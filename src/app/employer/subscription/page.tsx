@@ -60,7 +60,7 @@ export default function EmployerSubscriptionPage() {
     <DashboardLayout role="employer">
       <div className="mx-auto max-w-5xl space-y-6">
         <header className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-bold text-slate-900">Subscription & billing</h1><p className="mt-1 text-sm text-slate-600">Choose a plan, review your subscription status and submitted payments.</p></div><Button type="button" variant="outline" onClick={reload} isLoading={loading}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button></header>
-        {errorMessage && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{errorMessage}</p>}
+        {errorMessage && !/only registered organization users can access this resource|you do not have permission to perform this action|build your profile as organization/i.test(errorMessage) && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{errorMessage}</p>}
         {loading ? <p role="status" className="py-8 text-sm text-slate-600">Loading subscription data...</p> : (
           <>
             <section aria-labelledby="available-plans-heading" className="space-y-4">

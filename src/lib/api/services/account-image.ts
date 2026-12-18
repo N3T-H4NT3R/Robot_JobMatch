@@ -1,4 +1,4 @@
-import { organizationApi } from "./organization";
+import { organizationApi, OrganizationApiError } from "./organization";
 import { professionalsService } from "./professionals";
 import { BackendApiError } from "./backend-request";
 import { resolveMediaUrl } from "./media-url";
@@ -17,7 +17,13 @@ export async function getAccountImage(role: AccountImageRole): Promise<string> {
       throw error;
     }
   }
-  return resolveMediaUrl((await organizationApi.getMine()).organazation_logo ?? "");
+  try {
+    return resolveMediaUrl((await organizationApi.getMine()).organazation_logo ?? "");
+  } catch (error) {
+    // New employer accounts can search before creating their organization profile.
+    if (error instanceof OrganizationApiError && error.status === 404) return "";
+    throw error;
+  }
 }
 
 export async function updateAccountImage(role: AccountImageRole, file: File): Promise<string> {

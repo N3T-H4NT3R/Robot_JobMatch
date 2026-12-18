@@ -37,8 +37,8 @@ export function useAppDialog() {
   };
 
   const dialog = dialogState && (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) close(dialogState.mode === "confirm" ? false : null); }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="app-dialog-title" aria-describedby="app-dialog-description" className="w-full max-w-md overflow-hidden rounded-2xl border border-white/70 bg-white shadow-2xl shadow-slate-950/25">
+    <div className="app-dialog-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) close(dialogState.mode === "confirm" ? false : null); }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="app-dialog-title" aria-describedby="app-dialog-description" className="app-dialog-panel w-full max-w-md overflow-hidden rounded-2xl border border-white/70 bg-white shadow-2xl shadow-slate-950/25">
         <div className="flex items-start gap-4 p-6">
           <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${dialogState.danger ? "bg-red-50 text-red-600" : "bg-primary-50 text-primary-700"}`}>
             {dialogState.danger ? <AlertTriangle className="h-5 w-5" /> : <CircleHelp className="h-5 w-5" />}

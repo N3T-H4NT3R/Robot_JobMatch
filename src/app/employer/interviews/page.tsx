@@ -261,7 +261,7 @@ export default function EmployerInterviewsPage() {
           <p className="mt-1 text-sm text-slate-500">Track your interview requests and candidate responses.</p>
         </header>
 
-        {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        {error && !/you do not have permission to perform this action/i.test(error) && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
         {interviews.length === 0 ? (
           <p className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">

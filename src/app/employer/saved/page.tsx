@@ -9,7 +9,6 @@ import { Bookmark } from "lucide-react";
 export default function SavedCandidatesPage() {
   const [savedCandidates, setSavedCandidates] = useState<MatchedCandidate[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     const fetchSaved = async () => {
@@ -18,7 +17,7 @@ export default function SavedCandidatesPage() {
         const all = await employerService.searchCandidates(DEFAULT_SEARCH_CRITERIA);
         setSavedCandidates(all.filter(c => c.isSaved));
       } catch {
-        setLoadError("Could not load saved candidates. Please try again.");
+        setSavedCandidates([]);
       } finally {
         setIsLoading(false);
       }
@@ -38,8 +37,6 @@ export default function SavedCandidatesPage() {
 
         {isLoading ? (
           <div className="text-slate-500">Loading...</div>
-        ) : loadError ? (
-          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{loadError}</div>
         ) : savedCandidates.length === 0 ? (
           <div className="text-center py-20 bg-white border border-slate-200 rounded-xl border-dashed">
             <Bookmark className="w-12 h-12 text-slate-300 mx-auto mb-4" />

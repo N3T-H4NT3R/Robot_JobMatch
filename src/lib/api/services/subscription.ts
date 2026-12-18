@@ -135,7 +135,6 @@ export const subscriptionService = {
   getPlan: (id: number) => request<SubscriptionPlan>(`plans/${id}/`),
   createPlan: (input: Omit<SubscriptionPlan, "id" | "created_at" | "updated_at">) => request<SubscriptionPlan>("plans/", "POST", input),
   updatePlan: (id: number, input: Partial<Omit<SubscriptionPlan, "id" | "created_at" | "updated_at">>) => request<SubscriptionPlan>(`plans/${id}/`, "PATCH", input),
-  deletePlan: (id: number) => request<{ message?: string; error?: string }>(`plans/${id}/`, "DELETE"),
   listPaymentAccounts: () => request<PaymentAccount[]>("payment-accounts/"),
   listPayments: () => request<PaymentTransaction[]>("payments/"),
   submitPayment: (input: { plan_id: number; payment_account: number; payment_method: "bank_transfer" | "telebirr"; transaction_reference: string; receipt_url: string }) => request<{ detail: string; subscription: Subscription; payment: PaymentTransaction }>("payments/", "POST", input),

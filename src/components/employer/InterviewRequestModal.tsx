@@ -1,10 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { X, Calendar, Clock3, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { recruitmentService } from "@/lib/api/services/recruitment";
 import { BackendApiError } from "@/lib/api/services/backend-request";
+import { organizationApi, OrganizationApiError } from "@/lib/api/services/organization";
 import { addisAbabaDateTimeToISO, todayISO } from "@/lib/date";
 import { toast } from "react-toastify";
 
@@ -16,6 +19,7 @@ interface InterviewRequestModalProps {
 }
 
 export function InterviewRequestModal({ isOpen, onClose, candidateName, candidateId }: InterviewRequestModalProps) {
+  const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const deadlineTimeRef = useRef<HTMLInputElement>(null);
   const interviewTimeRef = useRef<HTMLInputElement>(null);
@@ -49,6 +53,16 @@ export function InterviewRequestModal({ isOpen, onClose, candidateName, candidat
       const isMeetingLink = /^https?:\/\//i.test(formData.location);
       const interviewDate = addisAbabaDateTimeToISO(formData.date, formData.time);
       const deadline = addisAbabaDateTimeToISO(formData.deadline, formData.deadlineTime);
+      try {
+        await organizationApi.getMine();
+      } catch (error) {
+        if (error instanceof OrganizationApiError && error.status === 404) {
+          onClose();
+          router.push("/employer/profile");
+          return;
+        }
+        throw error;
+      }
       await recruitmentService.createApplication({
         professional_id: professionalId,
         request_type: "interview",
@@ -68,7 +82,17 @@ export function InterviewRequestModal({ isOpen, onClose, candidateName, candidat
       } else {
         console.error("Interview request failed.", error);
       }
-      toast.error(error instanceof Error ? error.message : "Failed to send request.");
+      const message = error instanceof Error ? error.message : "Failed to send request.";
+      if (error instanceof BackendApiError && (error.status === 403 || /The request could not be completed\. Please try again\. If the problem continues, contact support\./i.test(message))) {
+        toast.error(
+          <div className="space-y-2">
+            <p>Complete your organization profile to continue.</p>
+            <Link href="/employer/profile" className="inline-flex min-h-9 items-center rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-primary-800 ring-1 ring-primary-200 transition hover:bg-primary-50">Open organization profile</Link>
+          </div>,
+        );
+      } else {
+        toast.error(message);
+      }
     } finally {
       setIsSubmitting(false);
     }

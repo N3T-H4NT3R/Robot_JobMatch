@@ -11,6 +11,7 @@ export interface JobApplication {
   status: "pending" | "accepted" | "interviewed" | "declined" | "expired" | "reschedule_requested";
   request_date: string;
   deadline: string;
+  interview_date?: string | null;
   address?: string | null;
   meeting_link?: string | null;
   created_at: string;

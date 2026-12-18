@@ -7,7 +7,7 @@ type RouteRule = { pattern: RegExp; methods: string[] };
 
 const ROUTES: RouteRule[] = [
   { pattern: /^plans\/$/, methods: ["GET", "POST"] },
-  { pattern: /^plans\/\d+\/$/, methods: ["GET", "PATCH", "DELETE"] },
+  { pattern: /^plans\/\d+\/$/, methods: ["GET", "PATCH"] },
   { pattern: /^payment-accounts\/$/, methods: ["GET"] },
   { pattern: /^payments\/$/, methods: ["GET", "POST"] },
   { pattern: /^$/, methods: ["GET"] },

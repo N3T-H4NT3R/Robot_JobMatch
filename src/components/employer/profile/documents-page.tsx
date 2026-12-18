@@ -53,9 +53,9 @@ export default function OrganizationDocumentsPage() {
       .then((organization) => { if (active) setDocuments(organization.documents ?? []); })
       .catch((error: unknown) => {
         if (!active) return;
-        setErrorMessage(error instanceof OrganizationApiError && error.status === 404
-          ? "Create your organization profile before uploading verification documents."
-          : safeErrorMessage(error, "Could not load organization documents."));
+        if (!(error instanceof OrganizationApiError && error.status === 404)) {
+          setErrorMessage(safeErrorMessage(error, "Could not load organization documents."));
+        }
       })
       .finally(() => { if (active) setIsLoading(false); });
     return () => { active = false; };

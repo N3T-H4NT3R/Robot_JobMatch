@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { Pencil, Trash2, X } from "lucide-react";
+import { FileCheck2, Pencil, Trash2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import {
   professionalsService,
@@ -184,8 +184,8 @@ export function ProfessionalRecordsManager({
               </div>
             </article>
           ))}
-          {activeForm === "qualification" && <form onSubmit={saveQualification} className="space-y-2 rounded-lg border border-dashed p-3">
-            <h4 className="text-sm font-semibold">{editingQualification ? "Update qualification" : "Add qualification"}</h4>
+          {activeForm === "qualification" && <form onSubmit={saveQualification} className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
+            <div><h4 className="text-sm font-semibold text-slate-900">{editingQualification ? "Update qualification" : "Add qualification"}</h4><p className="mt-1 text-xs text-slate-500">Add your credential details and attach a supporting certificate.</p></div>
             <select className={fieldClass} value={qualificationForm.qualification_type} onChange={(event) => setQualificationForm({ ...qualificationForm, qualification_type: event.target.value as QualificationInput["qualification_type"] })}>
               <option value="education">Education</option><option value="certification">Certification</option><option value="training">Training</option><option value="other">Other</option>
             </select>
@@ -195,9 +195,16 @@ export function ProfessionalRecordsManager({
             <select required className={fieldClass} value={qualificationForm.qualification_level ?? ""} onChange={(event) => setQualificationForm({ ...qualificationForm, qualification_level: event.target.value as QualificationInput["qualification_level"] })}>
               <option value="">Qualification level</option><option value="certificate">Certificate</option><option value="diploma">Diploma</option><option value="bachelor">Bachelor&apos;s degree</option><option value="master">Master&apos;s degree</option><option value="phd">PhD</option>
             </select>
-            <label className="block text-xs text-slate-600">Certificate file {editingQualification ? "(choose to replace)" : "*"}
-              <input required={!editingQualification} type="file" accept=".pdf,.jpg,.jpeg,.png" className="mt-1 block w-full text-sm" onChange={(event) => setQualificationForm({ ...qualificationForm, document_file: event.target.files?.[0] })} />
-            </label>
+            <div>
+              <span className="mb-1.5 block text-sm font-medium text-slate-700">Certificate file {editingQualification ? <span className="font-normal text-slate-500">(optional replacement)</span> : <span className="text-red-600">*</span>}</span>
+              {editingQualification && qualifications.find((row) => row.id === editingQualification)?.document_file && <a href={qualifications.find((row) => row.id === editingQualification)?.document_file ?? undefined} target="_blank" rel="noreferrer" className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 hover:underline"><FileCheck2 className="h-4 w-4" />Open current certificate</a>}
+              <label htmlFor="qualification-document-file" className="group flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-4 py-5 text-center transition hover:border-primary-400 hover:bg-primary-50/50 focus-within:ring-2 focus-within:ring-primary-200">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-50 text-primary-700 transition group-hover:bg-primary-100"><Upload className="h-5 w-5" /></span>
+                <span className="mt-2 text-sm font-semibold text-slate-800">{typeof File !== "undefined" && qualificationForm.document_file instanceof File ? qualificationForm.document_file.name : "Choose a certificate file"}</span>
+                <span className="mt-1 text-xs text-slate-500">PDF, JPG, JPEG, or PNG</span>
+                <input id="qualification-document-file" required={!editingQualification} type="file" accept=".pdf,.jpg,.jpeg,.png" className="sr-only" onChange={(event) => setQualificationForm({ ...qualificationForm, document_file: event.target.files?.[0] })} />
+              </label>
+            </div>
             <div className="flex gap-2">
               <Button type="submit" isLoading={loading}>{editingQualification ? "Save changes" : "Add qualification"}</Button>
               {editingQualification !== null && <Button type="button" variant="outline" onClick={() => { setEditingQualification(null); setQualificationForm(emptyQualification); }}>Cancel</Button>}

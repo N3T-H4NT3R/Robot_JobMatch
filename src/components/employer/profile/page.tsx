@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
+import { useAppDialog } from "@/components/ui/useAppDialog";
 import { FieldErrors, FormErrors } from "@/components/forms/ApiErrors";
 import { normalizeApiErrors, type NormalizedApiErrors } from "@/lib/api/errors";
 import { organizationApi, OrganizationApiError, type Organization, type OrganizationType } from "@/lib/api/services/organization";
@@ -59,6 +60,7 @@ export default function EmployerProfilePage() {
   const [profileErrors, setProfileErrors] = useState(EMPTY_ERRORS);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const { confirm, dialog } = useAppDialog();
 
   useEffect(() => {
     let active = true;
@@ -97,6 +99,14 @@ export default function EmployerProfilePage() {
 
   const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const confirmed = await confirm({
+      title: profile ? "Save organization changes?" : "Create organization profile?",
+      description: profile
+        ? "Your updated organization information will be saved."
+        : "Create this organization profile with the information you entered?",
+      confirmLabel: profile ? "Save changes" : "Create profile",
+    });
+    if (!confirmed) return;
     setIsSaving(true);
     setProfileErrors(EMPTY_ERRORS);
     setErrorMessage("");
@@ -172,6 +182,7 @@ export default function EmployerProfilePage() {
 
   return (
     <DashboardLayout role="employer">
+      {dialog}
       <div className="mx-auto max-w-4xl space-y-6">
         <header><h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><Building2 className="h-6 w-6 text-primary-700" />Organization profile</h1><p className="mt-1 text-sm text-slate-600">Create or update your organization details, then continue to document verification.</p></header>
         {errorMessage && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{errorMessage}</p>}

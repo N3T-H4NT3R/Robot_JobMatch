@@ -56,7 +56,7 @@ export default function EmployerSubscriptionUsagePage() {
           </Button>
         </header>
 
-        {errorMessage && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{errorMessage}</p>}
+        {errorMessage && !/you do not have permission to perform this action/i.test(errorMessage) && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{errorMessage}</p>}
 
         {loading ? (
           <p role="status" className="py-8 text-sm text-slate-600">Loading subscription usage...</p>

@@ -203,7 +203,7 @@ export function DashboardLayout({ children, role }: DashboardLayoutProps) {
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col md:ml-64">
+      <div className="flex min-w-0 flex-1 flex-col md:ml-64">
         {/* Topbar */}
         <header className="sticky top-1 z-10 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6">
           <div className="flex items-center md:hidden">
@@ -303,8 +303,8 @@ export function DashboardLayout({ children, role }: DashboardLayoutProps) {
         )}
 
         {/* Page Content */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">
-          <div className="max-w-7xl mx-auto">{children}</div>
+        <main className="min-w-0 w-full flex-1 p-4 sm:p-6 lg:p-8">
+          <div className="mx-auto w-full min-w-0 max-w-7xl">{children}</div>
         </main>
       </div>
     </div>

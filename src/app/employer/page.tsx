@@ -15,29 +15,41 @@ import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Card } from "@/components/ui/Card";
 import { DEFAULT_SEARCH_CRITERIA, employerService } from "@/lib/api/services/employer";
 import { recruitmentService, type JobApplication } from "@/lib/api/services/recruitment";
-import { organizationApi, type Organization } from "@/lib/api/services/organization";
+import { organizationApi, OrganizationApiError, type Organization } from "@/lib/api/services/organization";
 
 export default function EmployerDashboardPage() {
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [interviews, setInterviews] = useState<JobApplication[]>([]);
   const [savedCount, setSavedCount] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [errorMessage, setErrorMessage] = useState("");
+  const [organizationProfileMissing, setOrganizationProfileMissing] = useState(false);
+  const [organizationLoadError, setOrganizationLoadError] = useState("");
 
   useEffect(() => {
     let active = true;
-    Promise.all([
+    Promise.allSettled([
       organizationApi.getMine(),
       recruitmentService.organizationApplications(),
       employerService.searchCandidates(DEFAULT_SEARCH_CRITERIA),
-    ])
-      .then(([currentOrganization, interviewRows, candidates]) => {
-        if (!active) return;
-        setOrganization(currentOrganization);
-        setInterviews(interviewRows.filter((application) => application.request_type === "interview"));
-        setSavedCount(candidates.filter((candidate) => candidate.isSaved).length);
-      })
-      .catch((error: unknown) => { if (active) setErrorMessage(error instanceof Error ? error.message : "Could not load employer workspace."); })
+    ]).then(([organizationResult, interviewsResult, candidatesResult]) => {
+      if (!active) return;
+      if (organizationResult.status === "fulfilled") {
+        setOrganization(organizationResult.value);
+        setOrganizationProfileMissing(false);
+      } else {
+        const reason = organizationResult.reason;
+        const message = reason instanceof Error ? reason.message : "Could not load organization profile.";
+        const profileMissing = reason instanceof OrganizationApiError && reason.status === 404 || /you have not created an organization profile|organization profile not found/i.test(message);
+        if (profileMissing) setOrganizationProfileMissing(true);
+        else setOrganizationLoadError(message);
+      }
+      if (interviewsResult.status === "fulfilled") {
+        setInterviews(interviewsResult.value.filter((application) => application.request_type === "interview"));
+      }
+      if (candidatesResult.status === "fulfilled") {
+        setSavedCount(candidatesResult.value.filter((candidate) => candidate.isSaved).length);
+      }
+    })
       .finally(() => { if (active) setLoading(false); });
 
     return () => { active = false; };
@@ -47,7 +59,6 @@ export default function EmployerDashboardPage() {
     (interview) =>
       interview.status === "pending"
   ).length;
-
   const metrics = [
     { label: "Saved professionals", value: savedCount, icon: Bookmark, href: "/employer/saved", tone: "bg-accent-50 text-accent-700" },
     { label: "Interview activity", value: interviews.length, icon: CalendarDays, href: "/employer/interviews", tone: "bg-primary-50 text-primary-700" },
@@ -55,7 +66,6 @@ export default function EmployerDashboardPage() {
   ];
 
   if (loading) return <DashboardLayout role="employer"><p role="status" className="p-6 text-sm text-slate-600">Loading employer workspace...</p></DashboardLayout>;
-  if (!organization) return <DashboardLayout role="employer"><div className="space-y-4"><p role="alert" className="text-sm text-red-700">{errorMessage || "Create your organization profile to continue."}</p><Link href="/employer/profile" className="font-semibold text-primary-700 hover:underline">Open organization profile</Link></div></DashboardLayout>;
 
   return (
     <DashboardLayout role="employer">
@@ -63,20 +73,18 @@ export default function EmployerDashboardPage() {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
           <div>
             <p className="text-sm font-semibold text-primary-700">EMPLOYER WORKSPACE</p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
-              Welcome, {organization.organization_name}
-            </h1>
+            <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">{organization ? `Welcome, ${organization.organization_name}` : "Welcome to your employer workspace"}</h1>
             <p className="mt-2 text-sm text-slate-600">
-              Find qualified healthcare professionals and keep recruitment moving.
+              {organization ? "Find qualified healthcare professionals and keep recruitment moving." : "Register your organization to set up your employer workspace."}
             </p>
           </div>
-          <Link href="/employer/search" className="inline-flex items-center justify-center gap-2 self-start rounded-xl bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-accent-700 sm:self-auto">
-              <Search className="h-4 w-4" />
-              Search talent
+          <Link href={organization ? "/employer/search" : "/employer/profile"} className="inline-flex items-center justify-center gap-2 self-start rounded-xl bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-accent-700 sm:self-auto">
+              {organization ? <Search className="h-4 w-4" /> : <Building2 className="h-4 w-4" />}
+              {organization ? "Search talent" : "Register your organization"}
           </Link>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-primary-100 bg-primary-50 px-5 py-4">
+        {organization ? <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-primary-100 bg-primary-50 px-5 py-4">
           <span className="inline-flex items-center gap-2 text-sm font-semibold text-primary-900">
             <Building2 className="h-4 w-4" />
             {organization.verification_status}
@@ -85,7 +93,8 @@ export default function EmployerDashboardPage() {
           <Link href="/employer/profile" className="ml-auto inline-flex items-center gap-1 text-sm font-semibold text-primary-800 hover:text-primary-900">
             Organization profile <ArrowRight className="h-4 w-4" />
           </Link>
-        </div>
+        </div> : <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"><div><p className="font-semibold text-amber-950">Organization profile not registered</p><p className="mt-1 text-sm text-amber-900">Register your organization to complete verification and access recruitment features.</p></div><Link href="/employer/profile" className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl bg-primary-800 px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary-900">Register your organization</Link></div>}
+        {organizationLoadError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{organizationLoadError}</p>}
 
         <div className="grid gap-4 sm:grid-cols-3">
           {metrics.map((metric) => (
@@ -111,7 +120,7 @@ export default function EmployerDashboardPage() {
                 <p className="mt-1 text-sm text-slate-600">Continue with a common task.</p>
               </div>
               <span className="rounded-full bg-primary-100 px-3 py-1 text-xs font-semibold text-primary-800">
-                {organization.verification_status.replaceAll("_", " ")}
+                {organization?.verification_status.replaceAll("_", " ") ?? "Profile required"}
               </span>
             </div>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -125,14 +134,14 @@ export default function EmployerDashboardPage() {
           <Card className="p-6 sm:p-7">
             <h2 className="text-lg font-bold text-slate-900">Verification & access</h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              Your organization must be verified before recruitment features can be enabled. Subscription activation must follow confirmed payment or an authorized Rohobot process.
+              {organization ? "Your organization must be verified before recruitment features can be enabled. Subscription activation must follow confirmed payment or an authorized Rohobot process." : "Create an organization profile and complete verification before recruitment features can be enabled."}
             </p>
             <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Organization status</p>
-              <p className="mt-1 font-semibold capitalize text-slate-900">{organization.verification_status}</p>
+              <p className="mt-1 font-semibold capitalize text-slate-900">{organization?.verification_status ?? (organizationProfileMissing ? "Not registered" : "Unavailable")}</p>
             </div>
             <Link href="/employer/profile" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary-700 hover:text-primary-900">
-              Review organization details <ArrowRight className="h-4 w-4" />
+              {organization ? "Review organization details" : "Register your organization"} <ArrowRight className="h-4 w-4" />
             </Link>
           </Card>
         </div>

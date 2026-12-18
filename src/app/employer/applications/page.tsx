@@ -150,7 +150,7 @@ export default function EmployerApplicationsPage() {
           <p className="mt-1 text-sm text-slate-600">Review and manage your interview requests.</p>
         </header>
 
-        {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        {error && !/you do not have permission to perform this action/i.test(error) && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
         {isLoading ? <p role="status" className="py-8 text-sm text-slate-500">Loading recruitment requests...</p> : <>
           <section className="space-y-3">

@@ -2,11 +2,13 @@
 
 import { useState, useEffect } from "react";
 import useSWRInfinite from "swr/infinite";
+import Link from "next/link";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { FilterPanel } from "@/components/employer/FilterPanel";
 import { CandidateCard } from "@/components/employer/CandidateCard";
-import { Search, SlidersHorizontal } from "lucide-react";
+import { Search, SlidersHorizontal, Building2, CreditCard, ShieldAlert, ReceiptText, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { BackendApiError } from "@/lib/api/services/backend-request";
 import { employerService, MatchedCandidate, SearchCriteria, DEFAULT_SEARCH_CRITERIA } from "@/lib/api/services/employer";
 import { professionalsService, type ProfessionalProfilePage } from "@/lib/api/services/professionals";
 import { InterviewRequestModal } from "@/components/employer/InterviewRequestModal";
@@ -16,12 +18,12 @@ export default function EmployerSearchPage() {
   const [candidates, setCandidates] = useState<MatchedCandidate[]>([]);
   const [candidateCount, setCandidateCount] = useState(0);
   const pageSize = 25;
-  const { data: candidatePages, error: candidateError, isLoading, isValidating, size, setSize } = useSWRInfinite<ProfessionalProfilePage>(
+  const { data: candidatePages, error: candidateError, isLoading, isValidating, size, setSize, mutate } = useSWRInfinite<ProfessionalProfilePage>(
     (pageIndex, previousPage) => previousPage && !previousPage.next
       ? null
       : `candidate-search-page-${pageIndex + 1}`,
     (key: string) => professionalsService.candidatesPage(Number(key.split("-").at(-1)), pageSize),
-    { dedupingInterval: 60_000, focusThrottleInterval: 60_000, keepPreviousData: true },
+    { dedupingInterval: 60_000, focusThrottleInterval: 60_000, keepPreviousData: true, shouldRetryOnError: false, revalidateOnFocus: false, revalidateOnReconnect: false },
   );
 
     const handleToggleSave = async (id: string) => {
@@ -95,7 +97,7 @@ export default function EmployerSearchPage() {
           {/* Results Header */}
           <div className="flex justify-between items-center mb-4">
             <p className="text-sm text-slate-500">
-              {isLoading ? "Loading candidates..." : (
+              {isLoading ? "Loading candidates..." : candidateError ? "Candidate search is unavailable" : (
                 <>Found <span className="font-semibold text-slate-900">{candidates.length}</span> matches in {candidatePages?.flatMap((page) => page.results).length ?? 0} loaded of {candidateCount} candidates</>
               )}
             </p>
@@ -106,9 +108,33 @@ export default function EmployerSearchPage() {
           </div>
 
           {candidateError && (
-            <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-              Could not load candidates. Please try again.
-            </p>
+            <section role="alert" className="mb-5 overflow-hidden rounded-3xl border border-amber-200 bg-gradient-to-br from-amber-50 via-white to-orange-50 shadow-sm">
+              <div className="p-5 sm:p-7">
+                <div className="flex items-start gap-3 sm:gap-4">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-800 ring-1 ring-amber-200"><ShieldAlert className="h-5 w-5" /></span>
+                  <div className="min-w-0">
+                    <h2 className="text-base font-bold text-slate-900 sm:text-lg">Candidate search is currently blocked</h2>
+                    <p className="mt-1 text-sm leading-6 text-slate-600">{candidateError instanceof BackendApiError && candidateError.status === 401
+                      ? "Your session has expired. Sign in again to continue."
+                      : candidateError instanceof BackendApiError && candidateError.status === 403
+                        ? "Your organization needs to meet all three access requirements below."
+                        : "Candidate profiles could not be loaded. Candidate search requires all three access requirements below."}</p>
+                  </div>
+                </div>
+
+                <div className="mt-5 grid gap-2 sm:grid-cols-3">
+                  <div className="flex items-center gap-2 rounded-xl border border-amber-100 bg-white/90 p-3 text-sm font-semibold text-slate-800"><Building2 className="h-4 w-4 shrink-0 text-primary-700" /><span>Verified organization</span></div>
+                  <div className="flex items-center gap-2 rounded-xl border border-amber-100 bg-white/90 p-3 text-sm font-semibold text-slate-800"><CreditCard className="h-4 w-4 shrink-0 text-primary-700" /><span>Active subscription</span></div>
+                  <div className="flex items-center gap-2 rounded-xl border border-amber-100 bg-white/90 p-3 text-sm font-semibold text-slate-800"><ReceiptText className="h-4 w-4 shrink-0 text-primary-700" /><span>Successful payment</span></div>
+                </div>
+
+                <div className="mt-5 flex flex-wrap gap-2">
+                  <Link href="/employer/profile" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-amber-300 bg-white px-4 py-2 text-sm font-semibold text-amber-950 shadow-sm transition hover:-translate-y-0.5 hover:bg-amber-100"><Building2 className="h-4 w-4" />Organization profile</Link>
+                  <Link href="/employer/subscription" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-primary-800 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-primary-900"><CreditCard className="h-4 w-4" />Subscription &amp; billing</Link>
+                  <Button type="button" variant="outline" className="min-h-10" disabled={isValidating} onClick={() => void mutate()}><RefreshCw className={`mr-2 h-4 w-4 ${isValidating ? "animate-spin" : ""}`} />Check access again</Button>
+                </div>
+              </div>
+            </section>
           )}
 
           {/* Loading Skeletons */}
@@ -130,7 +156,7 @@ export default function EmployerSearchPage() {
                 </div>
               ))}
             </div>
-          ) : (
+          ) : candidateError ? null : (
             /* Results Grid */
             <>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
