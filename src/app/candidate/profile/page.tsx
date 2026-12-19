@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import type { FormEvent } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
@@ -8,7 +8,7 @@ import { useAppDialog } from "@/components/ui/useAppDialog";
 import { ProfessionalRecordsManager } from "@/components/professionals/ProfessionalRecordsManager";
 import { candidateService, CandidateProfile, AvailabilityStatus } from "@/lib/api/services/candidate";
 import { availabilityErrorMessage, professionalsService, type ProfessionalProfile, type Skill } from "@/lib/api/services/professionals";
-import { User, CheckCircle2, Clock, AlertCircle, Edit3, Briefcase, FileCheck2, Upload } from "lucide-react";
+import { User, CheckCircle2, Clock, AlertCircle, Edit3, Briefcase, FileCheck2, Upload, Camera } from "lucide-react";
 import { toast } from "react-toastify";
 import { BackendApiError } from "@/lib/api/services/backend-request";
 import Link from "next/link";
@@ -67,8 +67,17 @@ export default function CandidateProfilePage() {
   const [availableSkills, setAvailableSkills] = useState<Skill[]>([]);
   const [skillsLoadError, setSkillsLoadError] = useState("");
   const [profileDraft, setProfileDraft] = useState<ProfileEditDraft>({ professionalCategory: "", professionalSummary: "", currentLocation: "", preferredLocation: "", preferredWorkArrangement: "Full-time", dateOfBirth: "", gender: "female", skills: [], profilePicture: null, idFrontFile: null, idBackFile: null, professionalLicenseFile: null, crimeClearanceFile: null });
+  const [profilePhotoPreviewUrl, setProfilePhotoPreviewUrl] = useState<string | null>(null);
   const [recordsMode, setRecordsMode] = useState<"qualification" | "experience" | null>(null);
+  const profilePhotoInputRef = useRef<HTMLInputElement>(null);
   const { confirm, dialog } = useAppDialog();
+
+  useEffect(() => {
+    if (!profileDraft.profilePicture) return;
+    const previewUrl = URL.createObjectURL(profileDraft.profilePicture);
+    setProfilePhotoPreviewUrl(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [profileDraft.profilePicture]);
 
   useEffect(() => {
     let active = true;
@@ -135,6 +144,7 @@ export default function CandidateProfilePage() {
 
   const startEditing = () => {
     if (!profile) return;
+    setProfilePhotoPreviewUrl(null);
     setProfileDraft({
       professionalCategory: profile.professionalCategory,
       professionalSummary: profile.professionalSummary,
@@ -151,6 +161,12 @@ export default function CandidateProfilePage() {
       crimeClearanceFile: null,
     });
     setIsEditing(true);
+  };
+
+  const handleHeaderPhotoChange = (file: File | null) => {
+    if (!file) return;
+    if (!isEditing) startEditing();
+    setProfileDraft((draft) => ({ ...draft, profilePicture: file }));
   };
 
   const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
@@ -233,8 +249,12 @@ export default function CandidateProfilePage() {
         {/* Header */}
         <div className="flex min-w-0 flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div className="flex min-w-0 items-center gap-4">
-            <div aria-label={profile.profilePhotoUrl ? "Profile photo" : "Profile initials"} role="img" style={profile.profilePhotoUrl ? { backgroundImage: `url("${profile.profilePhotoUrl}")` } : undefined} className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-primary-50 bg-cover bg-center text-lg font-bold text-primary-700 sm:h-16 sm:w-16">
-              {!profile.profilePhotoUrl && (profile.fullName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase() || "C")}
+            <div className="flex shrink-0 flex-col items-center gap-1.5">
+              <div aria-label={profilePhotoPreviewUrl ? "Selected profile photo preview" : profile.profilePhotoUrl ? "Profile photo" : "Profile initials"} role="img" style={profilePhotoPreviewUrl ? { backgroundImage: `url("${profilePhotoPreviewUrl}")` } : profile.profilePhotoUrl ? { backgroundImage: `url("${profile.profilePhotoUrl}")` } : undefined} className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl bg-primary-50 bg-cover bg-center text-lg font-bold text-primary-700 sm:h-16 sm:w-16">
+                {!profilePhotoPreviewUrl && !profile.profilePhotoUrl && (profile.fullName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase() || "C")}
+              </div>
+              <button type="button" onClick={() => profilePhotoInputRef.current?.click()} className="inline-flex items-center gap-1 text-xs font-semibold text-primary-700 hover:underline"><Camera className="h-3.5 w-3.5" />Change photo</button>
+              <input ref={profilePhotoInputRef} type="file" accept="image/jpeg,image/png" className="sr-only" onChange={(event) => { handleHeaderPhotoChange(event.target.files?.[0] ?? null); event.target.value = ""; }} />
             </div>
             <div className="min-w-0">
               <h1 className="truncate text-xl font-bold text-slate-900 sm:text-2xl">{profile.fullName}</h1>
@@ -285,11 +305,10 @@ export default function CandidateProfilePage() {
               <label className="block text-sm font-medium text-slate-700">Gender
                 <select value={profileDraft.gender} onChange={(event) => setProfileDraft((draft) => ({ ...draft, gender: event.target.value as "male" | "female" }))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"><option value="female">Female</option><option value="male">Male</option></select>
               </label>
-              <ProfileFileField id="profile-photo-file" label="Profile photo" accept="image/jpeg,image/png" hint="JPG or PNG image" file={profileDraft.profilePicture} currentUrl={profile.profilePhotoUrl} currentLabel="Open current profile photo" onSelect={(file) => setProfileDraft((draft) => ({ ...draft, profilePicture: file }))} />
-              <ProfileFileField id="id-front-file" label="ID front (optional replacement)" accept=".pdf,.jpg,.jpeg,.png" hint="PDF, JPG, JPEG, or PNG" file={profileDraft.idFrontFile} currentUrl={profile.documents.find((document) => document.name === "ID front")?.url} currentLabel="Open current ID front" onSelect={(file) => setProfileDraft((draft) => ({ ...draft, idFrontFile: file }))} />
-              <ProfileFileField id="id-back-file" label="ID back (optional replacement)" accept=".pdf,.jpg,.jpeg,.png" hint="PDF, JPG, JPEG, or PNG" file={profileDraft.idBackFile} currentUrl={profile.documents.find((document) => document.name === "ID back")?.url} currentLabel="Open current ID back" onSelect={(file) => setProfileDraft((draft) => ({ ...draft, idBackFile: file }))} />
-              <ProfileFileField id="professional-license-file" label="Professional license (optional replacement)" accept=".pdf,.jpg,.jpeg,.png" hint="PDF, JPG, JPEG, or PNG" file={profileDraft.professionalLicenseFile} currentUrl={profile.documents.find((document) => document.name === "Professional license")?.url} currentLabel="Open current professional license" onSelect={(file) => setProfileDraft((draft) => ({ ...draft, professionalLicenseFile: file }))} />
-              <ProfileFileField id="crime-clearance-file" label="Crime clearance letter (optional replacement)" accept=".pdf,.jpg,.jpeg,.png" hint="PDF, JPG, JPEG, or PNG" file={profileDraft.crimeClearanceFile} currentUrl={profile.documents.find((document) => document.name === "Crime clearance letter")?.url} currentLabel="Open current crime clearance letter" onSelect={(file) => setProfileDraft((draft) => ({ ...draft, crimeClearanceFile: file }))} />
+              <ProfileFileField id="id-front-file" label="ID front" accept=".pdf,.jpg,.jpeg,.png" hint="PDF, JPG, JPEG, or PNG" file={profileDraft.idFrontFile} currentUrl={profile.documents.find((document) => document.name === "ID front")?.url} currentLabel="Open current ID front" onSelect={(file) => setProfileDraft((draft) => ({ ...draft, idFrontFile: file }))} />
+              <ProfileFileField id="id-back-file" label="ID back" accept=".pdf,.jpg,.jpeg,.png" hint="PDF, JPG, JPEG, or PNG" file={profileDraft.idBackFile} currentUrl={profile.documents.find((document) => document.name === "ID back")?.url} currentLabel="Open current ID back" onSelect={(file) => setProfileDraft((draft) => ({ ...draft, idBackFile: file }))} />
+              <ProfileFileField id="professional-license-file" label="Professional license" accept=".pdf,.jpg,.jpeg,.png" hint="PDF, JPG, JPEG, or PNG" file={profileDraft.professionalLicenseFile} currentUrl={profile.documents.find((document) => document.name === "Professional license")?.url} currentLabel="Open current professional license" onSelect={(file) => setProfileDraft((draft) => ({ ...draft, professionalLicenseFile: file }))} />
+              <ProfileFileField id="crime-clearance-file" label="Crime clearance letter" accept=".pdf,.jpg,.jpeg,.png" hint="PDF, JPG, JPEG, or PNG" file={profileDraft.crimeClearanceFile} currentUrl={profile.documents.find((document) => document.name === "Crime clearance letter")?.url} currentLabel="Open current crime clearance letter" onSelect={(file) => setProfileDraft((draft) => ({ ...draft, crimeClearanceFile: file }))} />
               <div className="text-sm font-medium text-slate-700">
                 <p className="mb-1">Skills</p>
                 {availableSkills.length ? <div className="flex flex-wrap gap-2 rounded-lg border border-slate-200 p-3">{availableSkills.map((skill) => <label key={skill.id} className="flex cursor-pointer items-center gap-2 rounded-full bg-slate-50 px-3 py-1.5 text-sm"><input type="checkbox" checked={profileDraft.skills.includes(skill.name)} onChange={(event) => setProfileDraft((draft) => ({ ...draft, skills: event.target.checked ? [...draft.skills, skill.name] : draft.skills.filter((name) => name !== skill.name) }))} />{skill.name}</label>)}</div> : <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{skillsLoadError || "No skills are available yet."}</p>}

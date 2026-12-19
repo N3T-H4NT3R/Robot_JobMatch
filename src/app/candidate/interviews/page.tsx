@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
 import { recruitmentService, type JobApplication } from "@/lib/api/services/recruitment";
+import { BackendApiError } from "@/lib/api/services/backend-request";
 import { todayISO } from "@/lib/date";
 import { toast } from "react-toastify";
 import {
@@ -28,6 +29,11 @@ function isInactiveError(error: unknown) {
   return error instanceof Error && /user is inactive/i.test(error.message);
 }
 
+function isPermissionError(error: unknown) {
+  return (error instanceof BackendApiError && error.status === 403)
+    || (error instanceof Error && /you do not have permission to perform this action/i.test(error.message));
+}
+
 function interviewErrorMessage(error: unknown, fallback: string) {
   const message = error instanceof Error ? error.message : fallback;
   if (/integrityerror/i.test(message)) {
@@ -46,6 +52,7 @@ export default function CandidateInterviewsPage() {
   const [rescheduleId, setRescheduleId] = useState<number | null>(null);
   const [rescheduleReason, setRescheduleReason] = useState("");
   const [proposedDate, setProposedDate] = useState("");
+  const [proposedTime, setProposedTime] = useState("");
 
   const loadInterviews = useCallback(async () => {
     try {
@@ -64,7 +71,7 @@ export default function CandidateInterviewsPage() {
       })
       .catch((reason: unknown) => {
         if (!active) return;
-        if (!isInactiveError(reason)) setError(interviewErrorMessage(reason, "Could not load your interviews."));
+        if (!isInactiveError(reason) && !isPermissionError(reason)) setError(interviewErrorMessage(reason, "Could not load your interviews."));
       })
       .finally(() => { if (active) setIsLoading(false); });
     return () => { active = false; };
@@ -100,13 +107,16 @@ export default function CandidateInterviewsPage() {
     try {
       await recruitmentService.requestReschedule(rescheduleId, {
         reason: rescheduleReason.trim(),
-        proposed_interview_date: proposedDate,
+        proposed_interview_date: `${proposedDate}T${proposedTime}`,
       });
       toast.success("Reschedule request sent.");
+      setInterviews((current) => current.map((interview) => interview.id === rescheduleId
+        ? { ...interview, status: "reschedule_requested", request_type: "reschedule_requested", reschedule_pending: true }
+        : interview));
       setRescheduleId(null);
       setRescheduleReason("");
       setProposedDate("");
-      await loadInterviews();
+      setProposedTime("");
     } catch (failure) {
       if (!isInactiveError(failure)) {
         const message = interviewErrorMessage(failure, "Could not request a reschedule.");
@@ -145,7 +155,10 @@ export default function CandidateInterviewsPage() {
             {interviews.map((interview) => {
               const isPending = interview.status === "pending";
               const isAccepted = interview.status === "accepted";
-              const isRescheduleRequested = interview.request_type === "reschedule_requested" || interview.status === "reschedule_requested";
+              const hasPendingReschedule = interview.reschedule_pending === true;
+              const isRescheduleRequested = hasPendingReschedule
+                || interview.request_type === "reschedule_requested"
+                || interview.status === "reschedule_requested";
               const isBusy = processingId === interview.id;
               const location = interview.meeting_link || interview.address;
 
@@ -154,7 +167,7 @@ export default function CandidateInterviewsPage() {
                   <div className="flex-1 space-y-4">
                     <div>
                       <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${isRescheduleRequested ? "bg-primary-100 text-primary-800" : isPending ? "bg-amber-100 text-amber-700" : isAccepted ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-700"}`}>
-                        {isRescheduleRequested ? "Reschedule requested" : interview.status}
+                        {isRescheduleRequested ? "Organization reschedule requested" : interview.status}
                       </span>
                       <h2 className="mt-2 text-xl font-bold text-slate-900">Interview invitation</h2>
                       <p className="mt-1 flex items-center gap-1 text-sm font-medium text-primary-600"><Building2 className="h-4 w-4" />{interview.organization_name}</p>
@@ -177,7 +190,7 @@ export default function CandidateInterviewsPage() {
                   </div>
 
                   <div className="flex flex-col justify-center gap-2 border-t border-slate-100 pt-4 md:w-48 md:border-l md:border-t-0 md:pl-6 md:pt-0">
-                    {isRescheduleRequested && <div className="rounded-lg bg-primary-50 p-3 text-center text-primary-800"><RefreshCw className="mx-auto mb-1 h-6 w-6" /><p className="text-sm font-medium">Awaiting employer review</p></div>}
+                    {isRescheduleRequested && <div className="rounded-lg bg-primary-50 p-3 text-center text-primary-800"><RefreshCw className="mx-auto mb-1 h-6 w-6" /><p className="text-sm font-medium">Organization reschedule request pending</p></div>}
                     {isPending && !isRescheduleRequested && <>
                       <Button className="w-full bg-emerald-600 hover:bg-emerald-700" onClick={() => void respond(interview.id, "accepted")} isLoading={isBusy}><Check className="mr-2 h-4 w-4" />Accept</Button>
                       <Button variant="outline" className="w-full border-red-200 text-red-600 hover:bg-red-50" onClick={() => setDeclineId(interview.id)} disabled={isBusy}><X className="mr-2 h-4 w-4" />Decline</Button>
@@ -197,10 +210,11 @@ export default function CandidateInterviewsPage() {
       {rescheduleId !== null && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
           <form onSubmit={requestReschedule} className="w-full max-w-md overflow-hidden rounded-xl bg-white shadow-xl">
-            <div className="border-b border-slate-100 p-6"><h2 className="text-lg font-bold text-slate-900">Request Reschedule</h2><p className="mt-1 text-sm text-slate-500">Provide a reason and a proposed alternative date.</p></div>
+            <div className="border-b border-slate-100 p-6"><h2 className="text-lg font-bold text-slate-900">Request Reschedule</h2><p className="mt-1 text-sm text-slate-500">Provide a reason and a proposed alternative date and local time.</p></div>
             <div className="space-y-4 p-6">
               <label className="block text-sm font-medium text-slate-700">Reason for rescheduling<textarea required rows={3} value={rescheduleReason} onChange={(event) => setRescheduleReason(event.target.value)} className="mt-1 w-full resize-none rounded-lg border border-slate-300 px-3 py-2 text-sm" /></label>
               <label className="block text-sm font-medium text-slate-700">Proposed date<input required type="date" min={todayISO()} value={proposedDate} onChange={(event) => setProposedDate(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></label>
+              <label className="block text-sm font-medium text-slate-700">Proposed local time<input required type="time" value={proposedTime} onChange={(event) => setProposedTime(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></label>
             </div>
             <div className="flex justify-end gap-3 border-t border-slate-100 bg-slate-50 p-4">
               <Button type="button" variant="outline" disabled={processingId !== null} onClick={() => setRescheduleId(null)}>Cancel</Button>

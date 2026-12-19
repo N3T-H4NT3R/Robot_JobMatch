@@ -6,6 +6,12 @@ import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
 import { recruitmentService, type CandidateRejection } from "@/lib/api/services/recruitment";
 import { resolveMediaUrl } from "@/lib/api/services/media-url";
+import { BackendApiError } from "@/lib/api/services/backend-request";
+
+function isPermissionError(reason: unknown) {
+  return (reason instanceof BackendApiError && reason.status === 403)
+    || (reason instanceof Error && /you do not have permission to perform this action/i.test(reason.message));
+}
 
 function formatDate(value: string) {
   const date = new Date(value);
@@ -30,7 +36,7 @@ export default function CandidateApplicationsPage() {
         setHasNextPage(hasNext);
       })
       .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : "Could not load past rejections.");
+        if (active && !isPermissionError(reason)) setError(reason instanceof Error ? reason.message : "Could not load past rejections.");
       })
       .finally(() => { if (active) setIsLoading(false); });
     return () => { active = false; };
@@ -50,7 +56,7 @@ export default function CandidateApplicationsPage() {
       setLoadedPage(page);
       setHasNextPage(result.hasNext);
     } catch (reason) {
-      setLoadMoreError(reason instanceof Error ? reason.message : "Could not load more rejections.");
+      if (!isPermissionError(reason)) setLoadMoreError(reason instanceof Error ? reason.message : "Could not load more rejections.");
     } finally {
       setIsLoadingMore(false);
     }

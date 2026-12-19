@@ -54,7 +54,11 @@ export default function EmployerSubscriptionPage() {
   useEffect(() => { void Promise.resolve().then(fetchData); }, [fetchData]);
 
   const currentSubscription = subscriptions.find((item) => item.status === "active") ?? subscriptions[0];
-  const canChoosePlan = organizationStatus === "verified";
+  const hasPendingOrActiveSubscription = subscriptions.some((item) => item.status === "active" || item.status === "pending");
+  const canChoosePlan = organizationStatus === "verified" && !hasPendingOrActiveSubscription;
+  const planDisabledMessage = organizationStatus !== "verified"
+    ? "Verify your organization to choose a plan."
+    : "An active or pending subscription already exists.";
 
   return (
     <DashboardLayout role="employer">
@@ -66,7 +70,7 @@ export default function EmployerSubscriptionPage() {
             <section aria-labelledby="available-plans-heading" className="space-y-4">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary-700">Plans for your organization</p><h2 id="available-plans-heading" className="mt-1 text-xl font-bold text-slate-900">Transparent packages for healthcare teams</h2><p className="mt-1 text-sm text-slate-600">Choose the capacity that fits your hiring needs.</p></div>
-                {!canChoosePlan && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Organization verification is required to choose a plan.</p>}
+                {!canChoosePlan && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{planDisabledMessage}</p>}
               </div>
               {plans.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {plans.map((plan) => {
@@ -82,11 +86,11 @@ export default function EmployerSubscriptionPage() {
                       <li>Up to {plan.hiring_limit} hiring candidates</li>
                       <li>{plan.interview_request_limit} interview requests</li>
                     </ul>
-                    {canChoosePlan ? <Link href={`/employer/payment-details?plan_id=${plan.id}`} className={`mt-5 inline-flex h-10 w-full items-center justify-center rounded-xl text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 ${isPopular ? "bg-accent-600 text-white shadow-sm hover:bg-accent-700" : "border border-slate-200 bg-white text-slate-700 hover:border-primary-200 hover:bg-primary-50"}`}>Choose {plan.name}</Link> : <Button type="button" variant={isPopular ? "primary" : "outline"} className="mt-5 w-full opacity-60" disabled title="Verify your organization to choose a plan.">Choose {plan.name}</Button>}
+                    {canChoosePlan ? <Link href={`/employer/payment-details?plan_id=${plan.id}`} className={`mt-5 inline-flex h-10 w-full items-center justify-center rounded-xl text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 ${isPopular ? "bg-accent-600 text-white shadow-sm hover:bg-accent-700" : "border border-slate-200 bg-white text-slate-700 hover:border-primary-200 hover:bg-primary-50"}`}>Choose {plan.name}</Link> : <Button type="button" variant={isPopular ? "primary" : "outline"} className="mt-5 w-full opacity-60" disabled title={planDisabledMessage}>Choose {plan.name}</Button>}
                   </article>;
                 })}
               </div> : <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">No active subscription plans are available right now.</p>}
-              {!canChoosePlan && <Link href="/employer/profile" className="inline-flex text-sm font-semibold text-primary-700 hover:underline">Review organization verification</Link>}
+              {organizationStatus !== "verified" && <Link href="/employer/profile" className="inline-flex text-sm font-semibold text-primary-700 hover:underline">Review organization verification</Link>}
             </section>
 
             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">

@@ -11,6 +11,7 @@ const ROUTES: BackendRouteRule[] = [
   { pattern: /^applications\/\d+\/(complete-interview|mark-hired)\/$/, methods: ["POST"] },
   { pattern: /^interviews\/\d+\/reschedule\/$/, methods: ["POST"] },
   { pattern: /^interviews\/\d+\/reschedule\/review\/$/, methods: ["POST"] },
+  { pattern: /^professionals\/history\/\d+\/end-employment\/$/, methods: ["PATCH"] },
   { pattern: /^professional-history\/$/, methods: ["GET"] },
   { pattern: /^applications\/\d+\/cancel\/$/, methods: ["DELETE"] },
   { pattern: /^rejections\/history\/$/, methods: ["GET"] },
@@ -24,4 +25,5 @@ const handle = (request: NextRequest, context: Context) => proxyBackendEndpoint(
 
 export const GET = handle;
 export const POST = handle;
+export const PATCH = handle;
 export const DELETE = handle;

@@ -11,6 +11,10 @@ import { AlertCircle, ArrowRight, CheckCircle2, Clock, FileText } from "lucide-r
 
 type CandidateAccount = { account?: { name?: string } };
 
+function isExpectedUnavailableError(message: string) {
+  return /must create your professional profile first|you do not have permission to perform this action/i.test(message);
+}
+
 function isFutureInterview(application: JobApplication, now: number) {
   if (application.request_type !== "interview" || !application.interview_date) return false;
   if (!["pending", "accepted"].includes(application.status)) return false;
@@ -103,7 +107,7 @@ export default function CandidateOverviewPage() {
               <Card className="flex items-start gap-4 p-5">
                 <div className={`rounded-lg p-3 ${profileCompletion?.percentage === 100 ? "bg-emerald-50 text-emerald-600" : "bg-amber-50 text-amber-600"}`}>{profileCompletion?.percentage === 100 ? <CheckCircle2 className="h-6 w-6" /> : <AlertCircle className="h-6 w-6" />}</div>
                 <div><p className="text-sm font-medium text-slate-500">Profile Completion</p>
-                  {profileCompletion ? <><p className="text-2xl font-bold text-slate-900">{profileCompletion.percentage}%</p><p className={`mt-1 text-xs ${profileCompletion.percentage === 100 ? "text-emerald-700" : "text-amber-700"}`}>{profileCompletion.missing.length ? `Missing: ${profileCompletion.missing.slice(0, 2).join(", ")}${profileCompletion.missing.length > 2 ? "…" : ""}` : "Profile complete"}</p></> : <p className="mt-1 text-sm text-red-700">Profile unavailable</p>}
+                  {profileCompletion ? <><p className="text-2xl font-bold text-slate-900">{profileCompletion.percentage}%</p><p className={`mt-1 text-xs ${profileCompletion.percentage === 100 ? "text-emerald-700" : "text-amber-700"}`}>{profileCompletion.missing.length ? `Missing: ${profileCompletion.missing.slice(0, 2).join(", ")}${profileCompletion.missing.length > 2 ? "…" : ""}` : "Profile complete"}</p></> : <p className="mt-1 text-sm text-slate-500">Not started</p>}
                 </div>
               </Card>
 
@@ -114,12 +118,12 @@ export default function CandidateOverviewPage() {
 
               <Card className="flex items-start gap-4 p-5">
                 <div className={`rounded-lg p-3 ${verificationTone.icon}`}>{profile?.status === "Pending Review" ? <Clock className="h-6 w-6" /> : profile?.status === "Rejected" ? <AlertCircle className="h-6 w-6" /> : <CheckCircle2 className="h-6 w-6" />}</div>
-                <div><p className="text-sm font-medium text-slate-500">Verification Status</p><p className="text-2xl font-bold text-slate-900">{profile?.status ?? "Unavailable"}</p><p className={`mt-1 text-xs ${verificationTone.description}`}>{profile?.status === "Verified" ? "Your profile is verified" : profile?.status === "Rejected" ? "Review your profile documents" : profile?.status === "Pending Review" ? "Under review by Rohobot" : profile ? "Complete your profile for review" : "Could not load verification status"}</p></div>
+                <div><p className="text-sm font-medium text-slate-500">Verification Status</p><p className="text-2xl font-bold text-slate-900">{profile?.status ?? "Not started"}</p><p className={`mt-1 text-xs ${verificationTone.description}`}>{profile?.status === "Verified" ? "Your profile is verified" : profile?.status === "Rejected" ? "Review your profile documents" : profile?.status === "Pending Review" ? "Under review by Rohobot" : profile ? "Complete your profile for review" : "Create a profile to begin verification"}</p></div>
               </Card>
             </div>
 
-            {profileError && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{profileError} <Link href="/candidate/profile" className="ml-1 font-semibold underline">Open profile</Link></p>}
-            {activityError && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{activityError}</p>}
+            {profileError && !isExpectedUnavailableError(profileError) && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{profileError} <Link href="/candidate/profile" className="ml-1 font-semibold underline">Open profile</Link></p>}
+            {activityError && !isExpectedUnavailableError(activityError) && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{activityError}</p>}
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <Card className="p-6">

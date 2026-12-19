@@ -1,25 +1,44 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import useSWRInfinite from "swr/infinite";
 import Link from "next/link";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { FilterPanel } from "@/components/employer/FilterPanel";
 import { CandidateCard } from "@/components/employer/CandidateCard";
-import { Search, SlidersHorizontal, Building2, CreditCard, ShieldAlert, ReceiptText, RefreshCw } from "lucide-react";
+import { Search, SlidersHorizontal, Building2, CreditCard, ShieldAlert, ReceiptText, RefreshCw, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { BackendApiError } from "@/lib/api/services/backend-request";
 import { employerService, MatchedCandidate, SearchCriteria, DEFAULT_SEARCH_CRITERIA } from "@/lib/api/services/employer";
 import { professionalsService, type ProfessionalProfilePage } from "@/lib/api/services/professionals";
 import { InterviewRequestModal } from "@/components/employer/InterviewRequestModal";
+import { organizationApi } from "@/lib/api/services/organization";
+import { subscriptionService } from "@/lib/api/services/subscription";
+
+type AccessRequirements = {
+  organizationVerified: boolean | null;
+  activeSubscription: boolean | null;
+  successfulPayment: boolean | null;
+};
+
+const unknownAccessRequirements: AccessRequirements = {
+  organizationVerified: null,
+  activeSubscription: null,
+  successfulPayment: null,
+};
 
 export default function EmployerSearchPage() {
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [candidates, setCandidates] = useState<MatchedCandidate[]>([]);
   const [candidateCount, setCandidateCount] = useState(0);
+  const [accessRequirements, setAccessRequirements] = useState<AccessRequirements>(unknownAccessRequirements);
+  const [checkingAccess, setCheckingAccess] = useState(true);
+  const accessGranted = accessRequirements.organizationVerified === true
+    && accessRequirements.activeSubscription === true
+    && accessRequirements.successfulPayment === true;
   const pageSize = 25;
   const { data: candidatePages, error: candidateError, isLoading, isValidating, size, setSize, mutate } = useSWRInfinite<ProfessionalProfilePage>(
-    (pageIndex, previousPage) => previousPage && !previousPage.next
+    (pageIndex, previousPage) => !accessGranted || (previousPage && !previousPage.next)
       ? null
       : `candidate-search-page-${pageIndex + 1}`,
     (key: string) => professionalsService.candidatesPage(Number(key.split("-").at(-1)), pageSize),
@@ -47,6 +66,37 @@ export default function EmployerSearchPage() {
   }, [candidatePages, criteria]);
 
   const hasMoreCandidates = Boolean(candidatePages?.at(-1)?.next);
+
+  const refreshAccessRequirements = useCallback(async (): Promise<AccessRequirements> => {
+    setCheckingAccess(true);
+    const [organizationResult, subscriptionsResult, paymentsResult] = await Promise.allSettled([
+      organizationApi.getMine(),
+      subscriptionService.currentSubscriptions(),
+      subscriptionService.listPayments(),
+    ]);
+    const organization = organizationResult.status === "fulfilled" ? organizationResult.value : null;
+    const organizationDocumentsVerified = organization !== null
+      && Array.isArray(organization.documents)
+      && organization.documents.length > 0
+      && organization.documents.every((document) => document.verification_status === "verified");
+    const requirements: AccessRequirements = {
+      organizationVerified: organization ? organization.verification_status === "verified" && organizationDocumentsVerified : null,
+      activeSubscription: subscriptionsResult.status === "fulfilled" ? subscriptionsResult.value.some((item) => item.status === "active") : null,
+      successfulPayment: paymentsResult.status === "fulfilled" ? paymentsResult.value.some((item) => item.status === "successful") : null,
+    };
+    setAccessRequirements(requirements);
+    setCheckingAccess(false);
+    return requirements;
+  }, []);
+
+  useEffect(() => { void refreshAccessRequirements(); }, [refreshAccessRequirements]);
+
+  const accessChecks = [
+    { label: "Verified organization", passed: accessRequirements.organizationVerified, icon: Building2 },
+    { label: "Active subscription", passed: accessRequirements.activeSubscription, icon: CreditCard },
+    { label: "Successful payment", passed: accessRequirements.successfulPayment, icon: ReceiptText },
+  ];
+  const unmetAccessRequirements = accessChecks.filter((item) => item.passed === false).map((item) => item.label);
 
   return (
     <DashboardLayout role="employer">
@@ -97,7 +147,7 @@ export default function EmployerSearchPage() {
           {/* Results Header */}
           <div className="flex justify-between items-center mb-4">
             <p className="text-sm text-slate-500">
-              {isLoading ? "Loading candidates..." : candidateError ? "Candidate search is unavailable" : (
+              {checkingAccess ? "Checking search access..." : !accessGranted ? "Complete access requirements to search" : isLoading ? "Loading candidates..." : candidateError ? "Candidate search is unavailable" : (
                 <>Found <span className="font-semibold text-slate-900">{candidates.length}</span> matches in {candidatePages?.flatMap((page) => page.results).length ?? 0} loaded of {candidateCount} candidates</>
               )}
             </p>
@@ -107,38 +157,48 @@ export default function EmployerSearchPage() {
             </div>
           </div>
 
-          {candidateError && (
+          {!checkingAccess && (!accessGranted || candidateError) && (
             <section role="alert" className="mb-5 overflow-hidden rounded-3xl border border-amber-200 bg-gradient-to-br from-amber-50 via-white to-orange-50 shadow-sm">
               <div className="p-5 sm:p-7">
-                <div className="flex items-start gap-3 sm:gap-4">
+                <div className="flex flex-col items-start gap-3 sm:flex-row sm:gap-4">
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-800 ring-1 ring-amber-200"><ShieldAlert className="h-5 w-5" /></span>
                   <div className="min-w-0">
-                    <h2 className="text-base font-bold text-slate-900 sm:text-lg">Candidate search is currently blocked</h2>
-                    <p className="mt-1 text-sm leading-6 text-slate-600">{candidateError instanceof BackendApiError && candidateError.status === 401
-                      ? "Your session has expired. Sign in again to continue."
-                      : candidateError instanceof BackendApiError && candidateError.status === 403
-                        ? "Your organization needs to meet all three access requirements below."
-                        : "Candidate profiles could not be loaded. Candidate search requires all three access requirements below."}</p>
+                    <h2 className="text-base font-bold text-slate-900 sm:text-lg">{accessGranted ? "Candidate search is unavailable" : "Candidate search is currently blocked"}</h2>
+                    <p className="mt-1 text-sm leading-6 text-slate-600">{accessGranted
+                      ? "All three access requirements are complete, but candidate profiles could not be loaded. Check access again to retry."
+                      : unmetAccessRequirements.length > 0
+                        ? "Candidate search requires all three access requirements. Check the statuses below."
+                        : accessChecks.some((item) => item.passed === null)
+                          ? "We could not verify all access requirements. Check access again to retry."
+                          : candidateError instanceof BackendApiError && candidateError.status === 401
+                            ? "Your session has expired. Sign in again to continue."
+                            : candidateError instanceof BackendApiError && candidateError.status === 403
+                              ? "Your organization needs to meet all three access requirements below."
+                              : "Candidate profiles could not be loaded. Candidate search requires all three access requirements below."}</p>
                   </div>
                 </div>
 
                 <div className="mt-5 grid gap-2 sm:grid-cols-3">
-                  <div className="flex items-center gap-2 rounded-xl border border-amber-100 bg-white/90 p-3 text-sm font-semibold text-slate-800"><Building2 className="h-4 w-4 shrink-0 text-primary-700" /><span>Verified organization</span></div>
-                  <div className="flex items-center gap-2 rounded-xl border border-amber-100 bg-white/90 p-3 text-sm font-semibold text-slate-800"><CreditCard className="h-4 w-4 shrink-0 text-primary-700" /><span>Active subscription</span></div>
-                  <div className="flex items-center gap-2 rounded-xl border border-amber-100 bg-white/90 p-3 text-sm font-semibold text-slate-800"><ReceiptText className="h-4 w-4 shrink-0 text-primary-700" /><span>Successful payment</span></div>
+                  {accessChecks.map(({ label, passed, icon: Icon }) => (
+                    <div key={label} className={`flex items-center gap-2 rounded-xl border p-3 text-sm font-semibold ${passed === true ? "border-emerald-200 bg-emerald-50 text-emerald-900" : passed === false ? "border-amber-200 bg-amber-50 text-amber-950" : "border-slate-200 bg-white/90 text-slate-700"}`}>
+                      {passed === true ? <Check className="h-4 w-4 shrink-0 text-emerald-700" /> : passed === false ? <X className="h-4 w-4 shrink-0 text-amber-700" /> : <Icon className="h-4 w-4 shrink-0 text-slate-500" />}
+                      <span>{label}: {checkingAccess ? "Checking…" : passed === true ? "Complete" : passed === false ? "Incomplete" : "Could not check"}</span>
+                    </div>
+                  ))}
                 </div>
+                {!checkingAccess && unmetAccessRequirements.length === 0 && accessChecks.some((item) => item.passed === null) && <p className="mt-3 text-sm text-slate-600">We couldn’t check every requirement. Refresh the page or contact support if the problem continues.</p>}
 
                 <div className="mt-5 flex flex-wrap gap-2">
                   <Link href="/employer/profile" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-amber-300 bg-white px-4 py-2 text-sm font-semibold text-amber-950 shadow-sm transition hover:-translate-y-0.5 hover:bg-amber-100"><Building2 className="h-4 w-4" />Organization profile</Link>
                   <Link href="/employer/subscription" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-primary-800 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-primary-900"><CreditCard className="h-4 w-4" />Subscription &amp; billing</Link>
-                  <Button type="button" variant="outline" className="min-h-10" disabled={isValidating} onClick={() => void mutate()}><RefreshCw className={`mr-2 h-4 w-4 ${isValidating ? "animate-spin" : ""}`} />Check access again</Button>
+                  <Button type="button" variant="outline" className="min-h-10" disabled={isValidating || checkingAccess} onClick={async () => { const requirements = await refreshAccessRequirements(); if (accessGranted && requirements.organizationVerified && requirements.activeSubscription && requirements.successfulPayment) await mutate(); }}><RefreshCw className={`mr-2 h-4 w-4 ${isValidating || checkingAccess ? "animate-spin" : ""}`} />Check access again</Button>
                 </div>
               </div>
             </section>
           )}
 
           {/* Loading Skeletons */}
-          {isLoading ? (
+          {checkingAccess || (accessGranted && isLoading) ? (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               {[1, 2, 3, 4].map((i) => (
                 <div key={i} className="bg-white border border-slate-200 rounded-xl p-5 h-72 animate-pulse">
@@ -156,7 +216,7 @@ export default function EmployerSearchPage() {
                 </div>
               ))}
             </div>
-          ) : candidateError ? null : (
+          ) : !accessGranted || candidateError ? null : (
             /* Results Grid */
             <>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

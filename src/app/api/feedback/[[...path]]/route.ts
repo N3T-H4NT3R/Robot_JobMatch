@@ -6,7 +6,6 @@ export const runtime = "nodejs";
 const ROUTES: BackendRouteRule[] = [
   { pattern: /^submit\/$/, methods: ["POST"] },
   { pattern: /^feedback\/admin-response\/$/, methods: ["GET"] },
-  { pattern: /^feedback\/\d+\/admin-response\/$/, methods: ["GET"] },
   { pattern: /^admin\/$/, methods: ["GET"] },
   { pattern: /^admin\/\d+\/$/, methods: ["GET", "PATCH"] },
 ];

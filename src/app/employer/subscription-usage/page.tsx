@@ -106,14 +106,13 @@ export default function EmployerSubscriptionUsagePage() {
             <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
               <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50 text-slate-600">
-                  <tr><th className="px-4 py-3">Professional</th><th className="px-4 py-3">Hires</th><th className="px-4 py-3">Interviews</th><th className="px-4 py-3">Date</th></tr>
+                  <tr><th className="px-4 py-3">Professional</th><th className="px-4 py-3">Hires</th><th className="px-4 py-3">Date</th></tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {history.map((row) => (
                     <tr key={row.id}>
                       <td className="px-4 py-3 font-medium text-slate-900">{row.professional_name ?? "Professional"}</td>
                       <td className="px-4 py-3">{row.hiring_count}</td>
-                      <td className="px-4 py-3">{row.interview_count}</td>
                       <td className="px-4 py-3 text-slate-600">{new Date(row.request_date).toLocaleDateString()}</td>
                     </tr>
                   ))}

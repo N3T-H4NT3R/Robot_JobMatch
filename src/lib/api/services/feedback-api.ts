@@ -17,11 +17,6 @@ export interface BackendFeedback {
   updated_at: string;
 }
 
-export interface FeedbackAdminResponse {
-  admin_response: string;
-  status?: BackendFeedback["status"];
-}
-
 export type FeedbackType = BackendFeedback["feedback_type"];
 
 const root = "/api/feedback";
@@ -98,22 +93,20 @@ export const feedbackApi = {
     backendApiRequest<BackendFeedback>(`${root}/submit/`, { method: "POST", ...jsonBody(input) }),
   adminList: async () => backendApiList(await backendApiRequest<BackendFeedback[] | { results?: BackendFeedback[] }>(`${root}/admin/`)),
   adminGet: (id: number | string) => backendApiRequest<BackendFeedback>(`${root}/admin/${encodeURIComponent(String(id))}/`),
-  adminResponse: async (id: number | string): Promise<FeedbackAdminResponse> => {
-    const payload = await backendApiRequest<string | FeedbackAdminResponse>(`${root}/feedback/${encodeURIComponent(String(id))}/admin-response/`);
-    return typeof payload === "string" ? { admin_response: payload } : payload;
-  },
   adminResponseList: async (): Promise<SavedFeedbackSubmission[]> => {
-    const payload = await backendApiRequest<unknown>(`${root}/feedback/admin-response/`);
-    const rows = Array.isArray(payload)
-      ? payload
-      : payload && typeof payload === "object"
-        ? ((payload as { results?: unknown; feedbacks?: unknown; data?: unknown }).results
-          ?? (payload as { feedbacks?: unknown }).feedbacks
-          ?? (payload as { data?: unknown }).data)
-        : [];
-    return Array.isArray(rows)
-      ? rows.map(normalizeFeedbackConversation).filter((item): item is SavedFeedbackSubmission => item !== null)
-      : [];
+    const payload = await backendApiRequest<unknown>(`${root}/feedback/admin-response/?_=${Date.now()}`);
+    const extractRows = (value: unknown): unknown[] => {
+      if (Array.isArray(value)) return value;
+      if (!value || typeof value !== "object") return [];
+      const record = value as Record<string, unknown>;
+      for (const key of ["results", "feedbacks", "data", "items"]) {
+        if (record[key] !== undefined) return extractRows(record[key]);
+      }
+      return [];
+    };
+    return extractRows(payload)
+      .map(normalizeFeedbackConversation)
+      .filter((item): item is SavedFeedbackSubmission => item !== null);
   },
   markReviewed: (id: number | string, admin_response = "") =>
     backendApiRequest<BackendFeedback>(`${root}/admin/${encodeURIComponent(String(id))}/`, {

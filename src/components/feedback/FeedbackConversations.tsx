@@ -7,7 +7,6 @@ import {
   rememberFeedbackSubmission,
   rememberedFeedbackSubmissions,
   type BackendFeedback,
-  type FeedbackAdminResponse,
   type SavedFeedbackSubmission,
 } from "@/lib/api/services/feedback-api";
 import type { FeedbackType } from "@/lib/api/services/feedback-api";
@@ -18,11 +17,11 @@ type FeedbackConversationsProps = {
   latestSubmission: BackendFeedback | null;
 };
 
-function withAdminResponse(submission: SavedFeedbackSubmission, response: FeedbackAdminResponse): SavedFeedbackSubmission {
+function withAdminResponse(submission: SavedFeedbackSubmission, response: SavedFeedbackSubmission): SavedFeedbackSubmission {
   return {
     ...submission,
-    admin_response: response.admin_response,
-    status: response.admin_response.trim() ? "archived" : response.status ?? submission.status,
+    admin_response: response.admin_response ?? "",
+    status: response.admin_response?.trim() ? "archived" : response.status ?? submission.status,
   };
 }
 
@@ -41,8 +40,7 @@ export function FeedbackConversations({ feedbackType, latestSubmission }: Feedba
       if (!active) return;
       const savedById = new Map(saved.map((item) => [item.id, item]));
       const remoteIds = new Set(remote.map((item) => item.id));
-      const conversations = [
-        ...remote.map((item) => {
+      const conversations = remote.map((item) => {
           const previous = savedById.get(item.id);
           const adminResponse = item.admin_response || previous?.admin_response || "";
           return {
@@ -53,14 +51,16 @@ export function FeedbackConversations({ feedbackType, latestSubmission }: Feedba
             admin_response: adminResponse,
             status: adminResponse.trim() ? "archived" as const : item.status,
           };
-        }),
-        ...saved.filter((item) => !remoteIds.has(item.id)),
-      ];
+        });
+      if (latestSubmission && !remoteIds.has(latestSubmission.id)) {
+        const latestSaved = savedById.get(latestSubmission.id);
+        if (latestSaved) conversations.unshift(latestSaved);
+      }
       conversations.forEach((item) => rememberFeedbackSubmission(feedbackType, item));
       setSubmissions(conversations);
     }).catch(() => { /* Saved conversations remain available if the list endpoint is unavailable. */ });
     return () => { active = false; };
-  }, [feedbackType]);
+  }, [feedbackType, latestSubmission?.id]);
 
   useEffect(() => {
     if (!latestSubmission) return;
@@ -81,16 +81,14 @@ export function FeedbackConversations({ feedbackType, latestSubmission }: Feedba
     let active = true;
 
     const refreshResponses = async () => {
-      const results = await Promise.all(pending.map(async (item) => {
-        try {
-          const response = await feedbackApi.adminResponse(item.id);
-          return { id: item.id, response };
-        } catch {
-          return null;
-        }
-      }));
+      let responses: SavedFeedbackSubmission[];
+      try {
+        responses = await feedbackApi.adminResponseList();
+      } catch {
+        return;
+      }
       if (!active) return;
-      const replies = new Map(results.filter((result): result is NonNullable<typeof result> => result !== null).map(({ id, response }) => [id, response]));
+      const replies = new Map(responses.map((response) => [response.id, response]));
       if (!replies.size) return;
       setSubmissions((current) => {
         let didChange = false;
@@ -118,21 +116,15 @@ export function FeedbackConversations({ feedbackType, latestSubmission }: Feedba
     setCheckingId(item.id);
     setRefreshError("");
     try {
-      let remote: SavedFeedbackSubmission | undefined;
-      try {
-        remote = (await feedbackApi.adminResponseList()).find((entry) => entry.id === item.id);
-      } catch {
-        // Fall back to the per-feedback response endpoint if the list request fails.
-      }
-      const updated = remote
-        ? {
-            ...item,
-            ...remote,
-            subject: remote.subject.startsWith("Feedback #") ? item.subject : remote.subject,
-            message: remote.message || item.message,
-            status: remote.admin_response?.trim() ? "archived" as const : remote.status,
-          }
-        : withAdminResponse(item, await feedbackApi.adminResponse(item.id));
+      const remote = (await feedbackApi.adminResponseList()).find((entry) => entry.id === item.id);
+      if (!remote) return;
+      const updated = {
+        ...item,
+        ...remote,
+        subject: remote.subject.startsWith("Feedback #") ? item.subject : remote.subject,
+        message: remote.message || item.message,
+        status: remote.admin_response?.trim() ? "archived" as const : remote.status,
+      };
       rememberFeedbackSubmission(feedbackType, updated);
       setSubmissions((current) => current.map((entry) => entry.id === item.id ? updated : entry));
     } catch (reason) {

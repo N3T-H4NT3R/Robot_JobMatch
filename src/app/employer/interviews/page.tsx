@@ -4,12 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
 import { recruitmentService, type JobApplication } from "@/lib/api/services/recruitment";
-import { availabilityErrorMessage, professionalsService, type ProfessionalProfile } from "@/lib/api/services/professionals";
+import { professionalsService, type ProfessionalProfile } from "@/lib/api/services/professionals";
 import { Calendar, CheckCircle2, CheckSquare, Clock, MapPin, User } from "lucide-react";
 import { toast } from "react-toastify";
 import { useAppDialog } from "@/components/ui/useAppDialog";
 
-type Decision = "hired" | "rejected";
+type Decision = "hired" | "rejected" | "employment-ended";
 type InterviewAction = "complete" | "accepted" | Decision | "approve-reschedule" | "reject-reschedule";
 type HistoryRecord = Record<string, unknown>;
 
@@ -25,6 +25,14 @@ function historyRows(value: unknown): HistoryRecord[] {
     if (row[key] !== undefined) return historyRows(row[key]);
   }
   return [row];
+}
+
+function matchingHistoryRecord(history: unknown, application: JobApplication, historyType: string) {
+  return historyRows(history).find((row) =>
+    relationId(row.professional) === String(application.professional)
+    && relationId(row.organization ?? row.employer) === String(application.organization)
+    && String(row.history_type ?? "").toLowerCase() === historyType
+  );
 }
 
 function relationId(value: unknown): string | null {
@@ -61,7 +69,7 @@ function professionalProfileName(profile: ProfessionalProfile) {
 function enrichInterviews(applications: JobApplication[], history: unknown) {
   const rows = historyRows(history);
   const historyByApplication = new Map<string, HistoryRecord>();
-  const historyByProfessionalOrganization = new Map<string, HistoryRecord>();
+  const historyByProfessionalOrganization = new Map<string, HistoryRecord[]>();
   for (const row of rows) {
     const applicationId = relationId(row.application);
     if (applicationId && !historyByApplication.has(applicationId)) historyByApplication.set(applicationId, row);
@@ -69,19 +77,37 @@ function enrichInterviews(applications: JobApplication[], history: unknown) {
     const organizationId = relationId(row.organization ?? row.employer);
     if (professionalId && organizationId) {
       const key = `${professionalId}:${organizationId}`;
-      if (!historyByProfessionalOrganization.has(key)) historyByProfessionalOrganization.set(key, row);
+      const matchingRows = historyByProfessionalOrganization.get(key) ?? [];
+      matchingRows.push(row);
+      historyByProfessionalOrganization.set(key, matchingRows);
     }
   }
+  const applicationsByProfessionalOrganization = new Map<string, JobApplication[]>();
+  for (const application of applications) {
+    const key = `${application.professional}:${application.organization}`;
+    const matchingApplications = applicationsByProfessionalOrganization.get(key) ?? [];
+    matchingApplications.push(application);
+    applicationsByProfessionalOrganization.set(key, matchingApplications);
+  }
   const decisions: Record<number, Decision> = {};
+  const employmentHistoryIds: Record<number, number> = {};
   const interviews = applications.map((application) => {
-    const event = historyByApplication.get(String(application.id)) ??
-      historyByProfessionalOrganization.get(`${application.professional}:${application.organization}`);
+    const pairKey = `${application.professional}:${application.organization}`;
+    const pairApplications = applicationsByProfessionalOrganization.get(pairKey) ?? [];
+    const pairHistory = historyByProfessionalOrganization.get(pairKey) ?? [];
+    const event = historyByApplication.get(String(application.id))
+      ?? (pairApplications.length === 1 ? pairHistory[0] : undefined);
     const eventType = String(event?.history_type ?? event?.event_type ?? event?.action ?? event?.status ?? "").toLowerCase();
-    if (eventType.includes("hire")) decisions[application.id] = "hired";
+    if (eventType.includes("employment_ended")) decisions[application.id] = "employment-ended";
+    else if (eventType.includes("hire")) decisions[application.id] = "hired";
+    const historyId = Number(event?.id);
+    if (Number.isInteger(historyId) && historyId > 0 && (eventType.includes("hire") || eventType.includes("employment_ended"))) {
+      employmentHistoryIds[application.id] = historyId;
+    }
     const professionalName = application.professional_name || historyProfessionalName(event);
     return professionalName ? { ...application, professional_name: professionalName } : application;
   });
-  return { interviews, decisions };
+  return { interviews, decisions, employmentHistoryIds };
 }
 
 function formatDate(value: string) {
@@ -96,7 +122,10 @@ export default function EmployerInterviewsPage() {
   const [processingId, setProcessingId] = useState<number | null>(null);
   const [decisions, setDecisions] = useState<Record<number, Decision>>({});
   const [availabilityStatuses, setAvailabilityStatuses] = useState<Record<number, ProfessionalProfile["availability_status"]>>({});
-  const { confirm, prompt, dialog } = useAppDialog();
+  const [employmentHistoryIds, setEmploymentHistoryIds] = useState<Record<number, number>>({});
+  const [employmentEndApplication, setEmploymentEndApplication] = useState<JobApplication | null>(null);
+  const [employmentEndConfirmName, setEmploymentEndConfirmName] = useState("");
+  const { confirm, dialog } = useAppDialog();
 
   const loadInterviews = useCallback(async () => {
     const [rows, history] = await Promise.all([
@@ -107,6 +136,7 @@ export default function EmployerInterviewsPage() {
     const enriched = enrichInterviews(interviewRows, history);
     setInterviews(enriched.interviews);
     setDecisions((current) => ({ ...current, ...enriched.decisions }));
+    setEmploymentHistoryIds((current) => ({ ...current, ...enriched.employmentHistoryIds }));
   }, []);
 
   useEffect(() => {
@@ -118,8 +148,9 @@ export default function EmployerInterviewsPage() {
           const enriched = enrichInterviews(interviewRows, history);
           setInterviews(enriched.interviews);
           setDecisions(enriched.decisions);
+          setEmploymentHistoryIds(enriched.employmentHistoryIds);
           const profileEntries = await Promise.all(enriched.interviews
-            .filter((application) => enriched.decisions[application.id] === "hired")
+            .filter((application) => enriched.decisions[application.id] === "hired" || enriched.decisions[application.id] === "employment-ended")
             .map(async (application) => {
               try {
                 const profile = await professionalsService.adminProfile(application.professional);
@@ -154,30 +185,49 @@ export default function EmployerInterviewsPage() {
     };
   }, []);
 
-  const changeCandidateAvailability = async (application: JobApplication, availability: "available") => {
-    const currentAvailability = availabilityStatuses[application.id] ?? "employed";
-    if (currentAvailability === availability) return;
-    const typedName = await prompt({
-      title: "Confirm availability change",
-      description: `To change ${application.professional_name} from ${currentAvailability} to ${availability}, enter the candidate’s full name.`,
-      inputLabel: `Type “${application.professional_name}” to confirm`,
-      inputPlaceholder: "Candidate full name",
-      confirmLabel: "Set as available",
-      required: true,
-    });
-    const normalizeName = (name: string) => name.trim().replace(/\s+/g, " ").toLocaleLowerCase();
-    if (!typedName || normalizeName(typedName) !== normalizeName(application.professional_name)) {
-      if (typedName !== null) toast.error("The name didn’t match. Availability was not changed.");
+  const submitEmploymentEnd = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!employmentEndApplication) return;
+    let historyId = employmentHistoryIds[employmentEndApplication.id];
+    if (!historyId) {
+      try {
+        const activeHire = matchingHistoryRecord(
+          await recruitmentService.professionalHistory(),
+          employmentEndApplication,
+          "hired",
+        );
+        const resolvedId = Number(activeHire?.id);
+        if (Number.isInteger(resolvedId) && resolvedId > 0) {
+          historyId = resolvedId;
+          setEmploymentHistoryIds((current) => ({ ...current, [employmentEndApplication.id]: resolvedId }));
+        }
+      } catch {
+        // The confirmation form will report the missing history record below.
+      }
+    }
+    if (!historyId) {
+      setError("Could not find the hired employment history record. Refresh the page and try again.");
       return;
     }
-    setProcessingId(application.id);
+    const nameParts = employmentEndApplication.professional_name.trim().split(/\s+/);
+    const confirmationName = [nameParts[0], nameParts.at(-1)].filter(Boolean).join(" ");
+    const normalizeName = (value: string) => value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+    if (normalizeName(employmentEndConfirmName) !== normalizeName(confirmationName)) {
+      setError("The name does not match the candidate.");
+      return;
+    }
+
+    setProcessingId(employmentEndApplication.id);
     setError("");
     try {
-      await professionalsService.changeAvailability(application.professional, availability);
-      setAvailabilityStatuses((current) => ({ ...current, [application.id]: availability }));
-      toast.success(`${application.professional_name} is now ${availability}.`);
+      await recruitmentService.endEmployment(historyId);
+      setAvailabilityStatuses((current) => ({ ...current, [employmentEndApplication.id]: "available" }));
+      setDecisions((current) => ({ ...current, [employmentEndApplication.id]: "employment-ended" }));
+      setEmploymentEndApplication(null);
+      setEmploymentEndConfirmName("");
+      toast.success(`Employment ended for ${employmentEndApplication.professional_name}.`);
     } catch (reason) {
-      const message = availabilityErrorMessage(reason, "Could not update candidate availability.");
+      const message = reason instanceof Error ? reason.message : "Could not end employment.";
       setError(message);
       toast.error(message);
     } finally {
@@ -215,8 +265,17 @@ export default function EmployerInterviewsPage() {
         await loadInterviews();
         toast.success(action === "approve-reschedule" ? "Reschedule request approved." : "Reschedule request rejected.");
       } else if (action === "hired") {
-        await recruitmentService.markHired(application.id);
+        const result = await recruitmentService.markHired(application.id);
+        if (result.history?.id) {
+          const historyId = result.history.id;
+          setEmploymentHistoryIds((current) => ({ ...current, [application.id]: historyId }));
+        }
         setDecisions((current) => ({ ...current, [application.id]: "hired" }));
+        try {
+          await loadInterviews();
+        } catch {
+          // The hire is saved even if history details cannot be refreshed immediately.
+        }
         try {
           const profile = await professionalsService.adminProfile(application.professional);
           setAvailabilityStatuses((current) => ({ ...current, [application.id]: profile.availability_status }));
@@ -234,6 +293,36 @@ export default function EmployerInterviewsPage() {
         toast.success(`${application.professional_name} was rejected.`);
       }
     } catch (reason: unknown) {
+      if (action === "approve-reschedule" || action === "reject-reschedule") {
+        try {
+          const rows = await recruitmentService.organizationApplications();
+          const refreshedApplication = rows.find((item) => item.id === application.id);
+          if (refreshedApplication && refreshedApplication.reschedule_pending === false) {
+            const interviewRows = rows.filter((item) => item.request_type === "interview" || item.request_type === "reschedule_requested");
+            const enriched = enrichInterviews(interviewRows, await recruitmentService.professionalHistory());
+            setInterviews(enriched.interviews);
+            setDecisions((current) => ({ ...current, ...enriched.decisions }));
+            toast.success(action === "approve-reschedule" ? "Reschedule request approved." : "Reschedule request rejected.");
+            return;
+          }
+        } catch {
+          // Preserve the original review error if the confirmation refresh also fails.
+        }
+      }
+      if (action === "hired" && reason instanceof Error && /already been hired by your organization/i.test(reason.message)) {
+        setDecisions((current) => ({ ...current, [application.id]: "hired" }));
+        setAvailabilityStatuses((current) => ({ ...current, [application.id]: "employed" }));
+        setError("");
+        try {
+          const activeHire = matchingHistoryRecord(await recruitmentService.professionalHistory(), application, "hired");
+          const historyId = Number(activeHire?.id);
+          if (Number.isInteger(historyId) && historyId > 0) setEmploymentHistoryIds((current) => ({ ...current, [application.id]: historyId }));
+        } catch {
+          // The hire endpoint already confirmed the candidate is hired.
+        }
+        toast.success(`${application.professional_name} is already marked as hired.`);
+        return;
+      }
       const message = reason instanceof Error ? reason.message : "Could not update this interview.";
       setError(message);
       toast.error(message);
@@ -273,7 +362,8 @@ export default function EmployerInterviewsPage() {
               const decision = decisions[interview.id];
               const isAccepted = interview.status === "accepted";
               const isInterviewed = interview.status === "interviewed";
-              const hasRescheduleRequest = interview.request_type === "reschedule_requested" || interview.status === "reschedule_requested";
+              const isEmploymentEnded = decision === "employment-ended";
+              const hasRescheduleRequest = interview.reschedule_pending === true || interview.request_type === "reschedule_requested" || interview.status === "reschedule_requested";
               const isBusy = processingId === interview.id;
 
               return (
@@ -283,6 +373,8 @@ export default function EmployerInterviewsPage() {
                       <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
                         decision === "hired"
                           ? "bg-emerald-100 text-emerald-700"
+                          : isEmploymentEnded
+                            ? "bg-slate-100 text-slate-700"
                           : hasRescheduleRequest
                           ? "bg-primary-100 text-primary-800"
                           : interview.status === "pending"
@@ -291,7 +383,7 @@ export default function EmployerInterviewsPage() {
                             ? "bg-emerald-100 text-emerald-700"
                             : "bg-slate-100 text-slate-700"
                       }`}>
-                        {decision === "hired" ? "Hired" : hasRescheduleRequest ? "Reschedule requested" : isAccepted ? "Accepted" : isInterviewed ? "Interviewed" : interview.status}
+                        {decision === "hired" ? "Hired" : isEmploymentEnded ? "Employment ended" : hasRescheduleRequest ? "Reschedule requested" : isAccepted ? "Accepted" : isInterviewed ? "Interviewed" : interview.status}
                       </span>
                       <h2 className="mt-2 text-xl font-bold text-slate-900">{interview.description || "Interview request"}</h2>
                       <p className="mt-1 flex items-center gap-1 text-sm font-medium text-primary-600">
@@ -361,20 +453,11 @@ export default function EmployerInterviewsPage() {
 
                     {decision && (
                       <>
-                        <div className={`rounded-lg p-3 text-center ${decision === "hired" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>
+                        <div className={`rounded-lg p-3 text-center ${decision === "hired" ? "bg-emerald-50 text-emerald-700" : isEmploymentEnded ? "bg-slate-100 text-slate-700" : "bg-red-50 text-red-700"}`}>
                           <CheckCircle2 className="mx-auto mb-1 h-6 w-6" />
-                          <p className="text-sm font-medium">{decision === "hired" ? "Hired" : "Rejected"}</p>
+                          <p className="text-sm font-medium">{decision === "hired" ? "Hired" : isEmploymentEnded ? "Employment ended" : "Rejected"}</p>
                         </div>
-                        {decision === "hired" && <>
-                          <div className="space-y-1.5 text-left">
-                            <p className="text-xs font-medium text-slate-500">Current availability</p>
-                            <p className="text-sm font-semibold capitalize text-slate-800">{availabilityStatuses[interview.id] ?? "employed"}</p>
-                            {availabilityStatuses[interview.id] === "employed" && <select aria-label={`Change availability for ${interview.professional_name}`} value="" disabled={isBusy} onChange={() => void changeCandidateAvailability(interview, "available")} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800">
-                              <option value="" disabled>Choose a change</option>
-                              <option value="available">Make available</option>
-                            </select>}
-                          </div>
-                        </>}
+                        {decision === "hired" && (availabilityStatuses[interview.id] ?? "employed") === "employed" && <Button type="button" size="sm" className="w-full" disabled={isBusy} onClick={() => { setError(""); setEmploymentEndConfirmName(""); setEmploymentEndApplication(interview); }}>Employment ended</Button>}
                       </>
                     )}
                   </div>
@@ -384,6 +467,19 @@ export default function EmployerInterviewsPage() {
           </div>
         )}
 
+        {employmentEndApplication && (() => {
+          const nameParts = employmentEndApplication.professional_name.trim().split(/\s+/);
+          const confirmationName = [nameParts[0], nameParts.at(-1)].filter(Boolean).join(" ");
+          const normalizeName = (value: string) => value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+          const nameMatches = normalizeName(employmentEndConfirmName) === normalizeName(confirmationName);
+          return <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+            <form onSubmit={submitEmploymentEnd} className="w-full max-w-sm space-y-4 rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+              <div><h2 className="text-lg font-bold text-slate-900">End employment?</h2><p className="mt-1 text-sm text-slate-600">Enter <mark className="rounded bg-amber-100 px-1 py-0.5 text-slate-900"><strong>{confirmationName}</strong></mark> to confirm ending employment.</p></div>
+              <label className="block text-sm font-medium text-slate-700">Confirmation name<input autoFocus required value={employmentEndConfirmName} onChange={(event) => setEmploymentEndConfirmName(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
+              <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={processingId !== null} onClick={() => setEmploymentEndApplication(null)}>Cancel</Button><Button type="submit" variant="primary" disabled={!nameMatches} isLoading={processingId === employmentEndApplication.id}>Confirm ended</Button></div>
+            </form>
+          </div>;
+        })()}
         {dialog}
       </div>
     </DashboardLayout>

@@ -4,6 +4,7 @@ export interface JobApplication {
   id: number;
   organization: number;
   organization_name: string;
+  reschedule_pending?: boolean;
   professional: number;
   professional_name: string;
   request_type: "hiring" | "interview" | "reschedule_requested";
@@ -109,9 +110,10 @@ export const recruitmentService = {
   professionalApplications: async () => backendApiList(await backendApiRequest<JobApplication[] | { results?: JobApplication[] }>(`${root}/applications/professional/`)),
   respond: (id: number | string, input: { action: "accepted" | "declined"; reason?: string }) => backendApiRequest<{ detail?: string }>(`${root}/applications/${encodeURIComponent(String(id))}/respond/`, { method: "POST", ...jsonBody(input) }),
   completeInterview: (id: number | string) => backendApiRequest<void>(`${root}/applications/${encodeURIComponent(String(id))}/complete-interview/`, { method: "POST" }),
-  markHired: (id: number | string) => backendApiRequest<void>(`${root}/applications/${encodeURIComponent(String(id))}/mark-hired/`, { method: "POST" }),
+  markHired: (id: number | string) => backendApiRequest<{ success: boolean; history?: { id: number; application?: number | null; history_type?: string } }>(`${root}/applications/${encodeURIComponent(String(id))}/mark-hired/`, { method: "POST" }),
   requestReschedule: (id: number | string, input: { reason: string; proposed_interview_date: string }) => backendApiRequest<void>(`${root}/interviews/${encodeURIComponent(String(id))}/reschedule/`, { method: "POST", ...jsonBody(input) }),
   reviewReschedule: (id: number | string, action: "approve" | "reject") => backendApiRequest<void>(`${root}/interviews/${encodeURIComponent(String(id))}/reschedule/review/`, { method: "POST", ...jsonBody({ action }) }),
+  endEmployment: (id: number | string) => backendApiRequest<{ message: string; history_type: string; availability_status: string }>(`${root}/professionals/history/${encodeURIComponent(String(id))}/end-employment/`, { method: "PATCH" }),
   professionalHistory: () => backendApiRequest<unknown>(`${root}/professional-history/`, { method: "GET" }),
   professionalHistoryPage: (page = 1, pageSize = 2) => professionalHistoryPage(page, pageSize),
   cancel: (id: number | string) => backendApiRequest<{ detail?: string }>(`${root}/applications/${encodeURIComponent(String(id))}/cancel/`, { method: "DELETE" }),
