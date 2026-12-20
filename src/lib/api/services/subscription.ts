@@ -129,6 +129,23 @@ async function listPlans(): Promise<SubscriptionPlan[]> {
   return plans;
 }
 
+async function listAdminSubscriptions(): Promise<Subscription[]> {
+  const payload = await request<Subscription[] | { results?: Subscription[] }>("admin/subscriptions/");
+  return Array.isArray(payload) ? payload : payload.results ?? [];
+}
+
+async function listPayments(): Promise<PaymentTransaction[]> {
+  const payload = await request<PaymentTransaction[] | { results?: PaymentTransaction[]; payments?: PaymentTransaction[]; data?: PaymentTransaction[] }>("payments/");
+  if (Array.isArray(payload)) return payload;
+  return payload.results ?? payload.payments ?? payload.data ?? [];
+}
+
+async function listAdminPayments(): Promise<PaymentTransaction[]> {
+  const payload = await request<PaymentTransaction[] | { results?: PaymentTransaction[]; payments?: PaymentTransaction[]; data?: PaymentTransaction[] }>("admin/payments/");
+  if (Array.isArray(payload)) return payload;
+  return payload.results ?? payload.payments ?? payload.data ?? [];
+}
+
 export const subscriptionService = {
   listPlans,
   listActivePlans: async () => (await listPlans()).filter((plan) => plan.is_active),
@@ -136,9 +153,11 @@ export const subscriptionService = {
   createPlan: (input: Omit<SubscriptionPlan, "id" | "created_at" | "updated_at">) => request<SubscriptionPlan>("plans/", "POST", input),
   updatePlan: (id: number, input: Partial<Omit<SubscriptionPlan, "id" | "created_at" | "updated_at">>) => request<SubscriptionPlan>(`plans/${id}/`, "PATCH", input),
   listPaymentAccounts: () => request<PaymentAccount[]>("payment-accounts/"),
-  listPayments: () => request<PaymentTransaction[]>("payments/"),
+  listPayments,
+  listAdminPayments,
   submitPayment: (input: { plan_id: number; payment_account: number; payment_method: "bank_transfer" | "telebirr"; transaction_reference: string; receipt_url: string }) => request<{ detail: string; subscription: Subscription; payment: PaymentTransaction }>("payments/", "POST", input),
   currentSubscriptions: () => request<Subscription[]>(""),
+  listAdminSubscriptions,
   getSubscription: (id: number) => request<Subscription>(`${id}/`),
   listAdminPaymentAccounts: () => request<PaymentAccount[]>("payment-accounts/"),
   createAdminPaymentAccount: (input: Omit<PaymentAccount, "id">) => request<PaymentAccount>("admin/payment-accounts/", "POST", input),

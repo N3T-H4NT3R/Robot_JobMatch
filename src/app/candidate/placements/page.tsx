@@ -157,7 +157,8 @@ export default function CandidatePlacementsPage() {
         {isLoading ? <p role="status" className="py-8 text-sm text-slate-500">Loading placements...</p> : placements.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">No placement history found.</p> : (
           <div className="scrollbar-hidden max-h-[75vh] space-y-5 overflow-y-auto overscroll-contain pr-1">
             {placements.map((placement) => {
-              const isHired = /hired|commenced|confirmed|employed/i.test(placement.status);
+              const isUnhired = /unhired|not employed/i.test(placement.status);
+              const isHired = !isUnhired && /hired|commenced|confirmed|employed/i.test(placement.status);
               const isInterview = /interview/i.test(placement.status);
               return (
                 <article key={placement.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-primary-200 hover:shadow-md">
@@ -173,7 +174,7 @@ export default function CandidatePlacementsPage() {
                           {placement.location && <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-600"><MapPin className="h-4 w-4 shrink-0" />{placement.location}</p>}
                         </div>
                       </div>
-                      <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${isHired ? "bg-emerald-100 text-emerald-800" : isInterview ? "bg-blue-100 text-blue-800" : "bg-amber-100 text-amber-800"}`}>
+                      <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${isUnhired ? "bg-red-100 text-red-800" : isHired ? "bg-emerald-100 text-emerald-800" : isInterview ? "bg-blue-100 text-blue-800" : "bg-amber-100 text-amber-800"}`}>
                         {isHired ? <CheckCircle2 className="h-3.5 w-3.5" /> : isInterview ? <CalendarDays className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
                         {placement.status}
                       </span>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
 import { recruitmentService, type JobApplication } from "@/lib/api/services/recruitment";
+import { resolveMediaUrl } from "@/lib/api/services/media-url";
 import { BackendApiError } from "@/lib/api/services/backend-request";
 import { todayISO } from "@/lib/date";
 import { toast } from "react-toastify";
@@ -34,6 +35,12 @@ function isPermissionError(error: unknown) {
     || (error instanceof Error && /you do not have permission to perform this action/i.test(error.message));
 }
 
+function isTrackableInterview(application: JobApplication) {
+  return application.request_type === "interview"
+    || application.request_type === "reschedule_requested"
+    || ["accepted", "interviewed", "hired", "declined", "rejected", "expired"].includes(application.status);
+}
+
 function interviewErrorMessage(error: unknown, fallback: string) {
   const message = error instanceof Error ? error.message : fallback;
   if (/integrityerror/i.test(message)) {
@@ -57,7 +64,7 @@ export default function CandidateInterviewsPage() {
   const loadInterviews = useCallback(async () => {
     try {
       const applications = await recruitmentService.professionalApplications();
-      setInterviews(applications.filter((application) => application.request_type === "interview" || application.request_type === "reschedule_requested"));
+      setInterviews(applications.filter(isTrackableInterview));
     } catch (failure) {
       if (!isInactiveError(failure)) throw failure;
     }
@@ -67,7 +74,7 @@ export default function CandidateInterviewsPage() {
     let active = true;
     recruitmentService.professionalApplications()
       .then((applications) => {
-        if (active) setInterviews(applications.filter((application) => application.request_type === "interview" || application.request_type === "reschedule_requested"));
+        if (active) setInterviews(applications.filter(isTrackableInterview));
       })
       .catch((reason: unknown) => {
         if (!active) return;
@@ -161,23 +168,31 @@ export default function CandidateInterviewsPage() {
                 || interview.status === "reschedule_requested";
               const isBusy = processingId === interview.id;
               const location = interview.meeting_link || interview.address;
+              const scheduledInterviewDate = interview.proposed_interview_date || interview.interview_date;
+              const organizationLogo = resolveMediaUrl(interview.organazation_logo || interview.organization_logo || "");
 
               return (
-                <article key={interview.id} className="flex flex-col gap-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:flex-row">
+                <article key={interview.id} className="flex flex-col gap-6 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition-shadow hover:shadow-md sm:p-6 md:flex-row">
                   <div className="flex-1 space-y-4">
                     <div>
-                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${isRescheduleRequested ? "bg-primary-100 text-primary-800" : isPending ? "bg-amber-100 text-amber-700" : isAccepted ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-700"}`}>
+                      <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold capitalize ring-1 ring-inset ${isRescheduleRequested ? "bg-primary-50 text-primary-700 ring-primary-200" : isPending ? "bg-amber-50 text-amber-700 ring-amber-200" : ["accepted", "interviewed", "hired"].includes(interview.status) ? "bg-emerald-50 text-emerald-700 ring-emerald-200" : ["declined", "rejected", "expired"].includes(interview.status) ? "bg-red-50 text-red-700 ring-red-200" : "bg-slate-50 text-slate-700 ring-slate-200"}`}>
                         {isRescheduleRequested ? "Organization reschedule requested" : interview.status}
                       </span>
-                      <h2 className="mt-2 text-xl font-bold text-slate-900">Interview invitation</h2>
-                      <p className="mt-1 flex items-center gap-1 text-sm font-medium text-primary-600"><Building2 className="h-4 w-4" />{interview.organization_name}</p>
+                      <h2 className="mt-2 flex items-center gap-2 text-xl font-bold text-slate-900">
+                        {organizationLogo ? <span role="img" aria-label={`${interview.organization_name} logo`} className="h-8 w-8 shrink-0 rounded-full bg-cover bg-center bg-no-repeat" style={{ backgroundImage: `url("${organizationLogo}")` }} /> : <Building2 className="h-5 w-5 shrink-0 text-primary-600" />}
+                        {interview.organization_name}
+                      </h2>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-2 pt-2">
-                      <div className="flex items-center gap-2 text-sm text-slate-600"><Calendar className="h-4 w-4 text-slate-400" />Requested {formatDate(interview.request_date)}</div>
-                      <div className="flex items-center gap-2 text-sm text-slate-600"><Clock className="h-4 w-4 text-slate-400" />Response deadline {formatDate(interview.deadline)}</div>
-                      {interview.address && <div className="flex items-center gap-2 text-sm text-slate-600"><MapPin className="h-4 w-4 text-slate-400" />{interview.address}</div>}
-                      {interview.meeting_link && <a className="text-sm font-medium text-primary-700 underline" href={interview.meeting_link} target="_blank" rel="noreferrer">Open meeting link</a>}
+                    <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+                      {scheduledInterviewDate && <div className="flex items-start gap-3 rounded-xl border border-primary-100 bg-primary-50/70 p-3.5 sm:col-span-2">
+                        <span className="rounded-lg bg-white p-2 text-primary-700 shadow-sm"><Calendar className="h-4 w-4" /></span>
+                        <div><p className="text-xs font-semibold uppercase tracking-wide text-primary-700">Interview date</p><p className="mt-0.5 text-sm font-semibold text-slate-900">{formatDate(scheduledInterviewDate)}</p></div>
+                      </div>}
+                      <div className="flex items-start gap-2.5 rounded-xl bg-slate-50 p-3"><Calendar className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /><div><p className="text-xs font-medium text-slate-500">Requested</p><p className="mt-0.5 text-sm text-slate-700">{formatDate(interview.request_date)}</p></div></div>
+                      <div className="flex items-start gap-2.5 rounded-xl bg-slate-50 p-3"><Clock className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /><div><p className="text-xs font-medium text-slate-500">Response deadline</p><p className="mt-0.5 text-sm text-slate-700">{formatDate(interview.deadline)}</p></div></div>
+                      {interview.address && <div className="flex items-start gap-2.5 rounded-xl bg-slate-50 p-3"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /><div><p className="text-xs font-medium text-slate-500">Location</p><p className="mt-0.5 text-sm text-slate-700">{interview.address}</p></div></div>}
+                      {interview.meeting_link && <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 p-3"><MapPin className="h-4 w-4 shrink-0 text-slate-400" /><a className="text-sm font-semibold text-primary-700 underline decoration-primary-300 underline-offset-4 hover:text-primary-900" href={interview.meeting_link} target="_blank" rel="noreferrer">Open meeting link</a></div>}
                     </div>
 
                     {interview.description?.trim() && interview.description.trim().toLowerCase() !== "interview request" && (
@@ -189,7 +204,7 @@ export default function CandidateInterviewsPage() {
                     {!location && <p className="text-sm text-slate-500">No location or meeting link provided.</p>}
                   </div>
 
-                  <div className="flex flex-col justify-center gap-2 border-t border-slate-100 pt-4 md:w-48 md:border-l md:border-t-0 md:pl-6 md:pt-0">
+                  <div className="flex flex-col justify-center gap-2 border-t border-slate-100 pt-4 md:w-48 md:shrink-0 md:border-l md:border-t-0 md:pl-6 md:pt-0">
                     {isRescheduleRequested && <div className="rounded-lg bg-primary-50 p-3 text-center text-primary-800"><RefreshCw className="mx-auto mb-1 h-6 w-6" /><p className="text-sm font-medium">Organization reschedule request pending</p></div>}
                     {isPending && !isRescheduleRequested && <>
                       <Button className="w-full bg-emerald-600 hover:bg-emerald-700" onClick={() => void respond(interview.id, "accepted")} isLoading={isBusy}><Check className="mr-2 h-4 w-4" />Accept</Button>
@@ -197,7 +212,8 @@ export default function CandidateInterviewsPage() {
                       <Button variant="ghost" className="w-full text-slate-600" onClick={() => setRescheduleId(interview.id)} disabled={isBusy}><RefreshCw className="mr-2 h-4 w-4" />Reschedule</Button>
                     </>}
                     {isAccepted && <div className="rounded-lg bg-emerald-50 p-3 text-center text-emerald-700"><CheckCircle2 className="mx-auto mb-1 h-6 w-6" /><p className="text-sm font-medium">Confirmed</p></div>}
-                    {interview.status === "declined" && <div className="rounded-lg bg-slate-50 p-3 text-center text-slate-600"><XCircle className="mx-auto mb-1 h-6 w-6" /><p className="text-sm font-medium">Declined</p></div>}
+                    {interview.status === "hired" && <div className="rounded-lg bg-emerald-50 p-3 text-center text-emerald-700"><CheckCircle2 className="mx-auto mb-1 h-6 w-6" /><p className="text-sm font-medium">Hired</p></div>}
+                    {["declined", "rejected", "expired"].includes(interview.status) && <div className="rounded-lg bg-red-50 p-3 text-center text-red-700"><XCircle className="mx-auto mb-1 h-6 w-6" /><p className="text-sm font-medium">{interview.status === "expired" ? "Expired" : "Declined"}</p></div>}
                     {interview.status === "interviewed" && <div className="rounded-lg bg-primary-50 p-3 text-center text-primary-700"><CheckCircle2 className="mx-auto mb-1 h-6 w-6" /><p className="text-sm font-medium">Interview completed</p></div>}
                   </div>
                 </article>

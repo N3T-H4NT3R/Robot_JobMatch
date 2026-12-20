@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "react-toastify";
+import { AudioLines, LoaderCircle, Pause, Play } from "lucide-react";
 
 // =====================================================
 // TYPES
@@ -37,10 +38,6 @@ interface QuestionsResponse {
 // CONFIGURATION
 // =====================================================
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ??
-  "http://localhost:8000/api/v1";
-
 const TTS_LANGUAGE = "en";
 
 // =====================================================
@@ -56,7 +53,7 @@ export default function RohobotChatbot() {
 
   // Response mode
   const [currentMode, setCurrentMode] =
-    useState<ResponseMode>("both");
+    useState<ResponseMode>("text");
 
   // Questions and messages
   const [questions, setQuestions] = useState<FAQQuestion[]>([]);
@@ -69,10 +66,14 @@ export default function RohobotChatbot() {
   // Audio state
   const [playingMessageId, setPlayingMessageId] =
     useState<number | null>(null);
+  const [pausedMessageId, setPausedMessageId] = useState<number | null>(null);
+  const [loadingVoiceMessageId, setLoadingVoiceMessageId] = useState<number | null>(null);
+  const [speechMessageId, setSpeechMessageId] = useState<number | null>(null);
 
   // Refs
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const currentAudioRef = useRef<HTMLAudioElement | null>(null);
+  const speechUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const audioUrlRef = useRef<string | null>(null);
   const requestControllerRef = useRef<AbortController | null>(null);
   const nextMessageIdRef = useRef(0);
@@ -105,9 +106,10 @@ export default function RohobotChatbot() {
     options: RequestInit = {}
   ): Promise<T> => {
     const response = await fetch(
-      `${API_BASE_URL}${endpoint}`,
+      `/api/voice${endpoint}`,
       {
         ...options,
+        credentials: "same-origin",
         headers: {
           Accept: "application/json",
           ...options.headers,
@@ -154,18 +156,33 @@ export default function RohobotChatbot() {
   // =====================================================
 
   const stopAudio = useCallback(() => {
+    requestControllerRef.current?.abort();
+    requestControllerRef.current = null;
+    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    speechUtteranceRef.current = null;
+
     if (currentAudioRef.current) {
-      currentAudioRef.current.pause();
-      currentAudioRef.current.currentTime = 0;
+      const audio = currentAudioRef.current;
+      audio.onended = null;
+      audio.onerror = null;
+      try {
+        audio.pause();
+      } catch {
+        // The browser can reject a pause while the media resource is being aborted.
+      }
       currentAudioRef.current = null;
     }
 
     if (audioUrlRef.current) {
-      URL.revokeObjectURL(audioUrlRef.current);
+      const audioUrl = audioUrlRef.current;
       audioUrlRef.current = null;
+      window.setTimeout(() => URL.revokeObjectURL(audioUrl), 100);
     }
 
     setPlayingMessageId(null);
+    setPausedMessageId(null);
+    setLoadingVoiceMessageId(null);
+    setSpeechMessageId(null);
   }, []);
 
   // Cleanup audio when component unmounts
@@ -197,7 +214,7 @@ export default function RohobotChatbot() {
     try {
       const response = await apiRequest<
         FAQQuestion[] | QuestionsResponse
-      >("/voice/questions/");
+      >("/questions/");
 
       let questionList: FAQQuestion[] = [];
 
@@ -260,19 +277,23 @@ export default function RohobotChatbot() {
     messageId: number
   ) => {
     stopAudio();
+    setLoadingVoiceMessageId(messageId);
 
     const controller = new AbortController();
     requestControllerRef.current = controller;
+    let timedOut = false;
 
     const timeout = window.setTimeout(() => {
+      timedOut = true;
       controller.abort();
-    }, 30000);
+    }, 55000);
 
     try {
       const response = await fetch(
-        `${API_BASE_URL}/voice/generate/`,
+        "/api/voice/generate/",
         {
           method: "POST",
+          credentials: "same-origin",
           headers: {
             "Content-Type": "application/json",
             Accept: "*/*",
@@ -293,6 +314,7 @@ export default function RohobotChatbot() {
 
       const audioBlob = await response.blob();
 
+      if (controller.signal.aborted) return;
       if (!audioBlob.size) {
         throw new Error("The audio response is empty.");
       }
@@ -313,21 +335,45 @@ export default function RohobotChatbot() {
         stopAudio();
       };
 
+      setLoadingVoiceMessageId(null);
+      setPausedMessageId(null);
       setPlayingMessageId(messageId);
 
       await audio.play();
-    } catch (error) {
-      console.error("Voice playback error:", error);
+    } catch {
+      if (controller.signal.aborted && !timedOut) return;
 
       stopAudio();
 
-      if (
-        error instanceof DOMException &&
-        error.name === "AbortError"
-      ) {
-        toast.error("Voice generation timed out. Please try again.");
+      if ("speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined") {
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = TTS_LANGUAGE;
+        speechUtteranceRef.current = utterance;
+        setSpeechMessageId(messageId);
+        setPausedMessageId(null);
+        setPlayingMessageId(messageId);
+        utterance.onend = () => {
+          if (speechUtteranceRef.current !== utterance) return;
+          speechUtteranceRef.current = null;
+          setSpeechMessageId(null);
+          setPlayingMessageId(null);
+          setPausedMessageId(null);
+        };
+        utterance.onerror = (event) => {
+          if (speechUtteranceRef.current !== utterance) return;
+          speechUtteranceRef.current = null;
+          setSpeechMessageId(null);
+          setPlayingMessageId(null);
+          setPausedMessageId(null);
+          if (event.error !== "canceled" && event.error !== "interrupted") {
+            toast.error("Voice playback is not available in this browser.");
+          }
+        };
+        window.speechSynthesis.speak(utterance);
+      } else if (timedOut) {
+        toast.info("Voice playback is not supported in this browser, and server voice generation timed out.");
       } else {
-        toast.error("Unable to play the voice response. Please try again.");
+        toast.info("Voice playback is not supported in this browser.");
       }
     } finally {
       window.clearTimeout(timeout);
@@ -355,7 +401,7 @@ export default function RohobotChatbot() {
 
     try {
       const response = await apiRequest<AnswerResponse>(
-        "/voice/answer/",
+        "/answer/",
         {
           method: "POST",
           headers: {
@@ -419,28 +465,58 @@ export default function RohobotChatbot() {
   ) => {
     const isPlaying =
       playingMessageId === messageId;
+    const isPaused = pausedMessageId === messageId;
+    const isLoading = loadingVoiceMessageId === messageId;
+    const isSpeechPlayback = speechMessageId === messageId;
 
     return (
       <button
         key={messageId}
         type="button"
         onClick={() => {
-          if (isPlaying) {
+          const audio = currentAudioRef.current;
+          if (isLoading) {
             stopAudio();
+          } else if (isPlaying && (audio || isSpeechPlayback)) {
+            if (isSpeechPlayback) window.speechSynthesis.pause();
+            else if (audio) audio.pause();
+            setPlayingMessageId(null);
+            setPausedMessageId(messageId);
+          } else if (isPaused && (audio || isSpeechPlayback)) {
+            setPausedMessageId(null);
+            setPlayingMessageId(messageId);
+            if (isSpeechPlayback) window.speechSynthesis.resume();
+            else if (audio) void audio.play().catch((error: unknown) => {
+                if (error instanceof DOMException && error.name === "AbortError") return;
+                stopAudio();
+                toast.error("Unable to resume the voice response. Please try again.");
+              });
           } else {
             void generateVoice(text, messageId);
           }
         }}
-        className="mt-3 flex items-center gap-2 rounded-lg bg-[#ef3474] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#c71350] active:scale-95"
+        disabled={loadingVoiceMessageId !== null && !isLoading}
+        aria-label={isLoading ? "Cancel voice response" : isPlaying ? "Pause voice response" : isPaused ? "Resume voice response" : "Play voice response"}
+        className="mt-3 inline-flex min-h-11 items-center gap-2.5 rounded-xl bg-gradient-to-r from-pink-600 to-rose-500 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-pink-200 transition duration-200 hover:-translate-y-0.5 hover:from-pink-700 hover:to-rose-600 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-2 active:translate-y-0 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
       >
-        {isPlaying ? (
+        {isLoading ? (
           <>
-            <span>■</span>
-            Stop voice
+            <LoaderCircle className="h-4 w-4 animate-spin" />
+            Preparing audio
+          </>
+        ) : isPlaying ? (
+          <>
+            <Pause className="h-4 w-4 fill-current" />
+            Pause voice response
+          </>
+        ) : isPaused ? (
+          <>
+            <Play className="h-4 w-4 fill-current" />
+            Resume voice response
           </>
         ) : (
           <>
-            <span>▶</span>
+            <AudioLines className="h-4 w-4" />
             Play voice response
           </>
         )}
@@ -697,10 +773,13 @@ export default function RohobotChatbot() {
 
             {/* Typing indicator */}
             {isProcessingQuestion && (
-              <div className="mb-4 flex justify-start">
-                <div className="rounded-xl bg-white px-4 py-3 text-sm text-gray-500 shadow-sm">
-                  <span className="animate-pulse">
-                    Rohobot is typing...
+              <div className="mb-4 flex justify-start" role="status" aria-live="polite">
+                <div className="flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm text-gray-600 shadow-sm">
+                  <span>Rohobot is typing</span>
+                  <span className="flex items-center gap-1" aria-hidden="true">
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#315d43] [animation-delay:-0.24s]" />
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#315d43] [animation-delay:-0.12s]" />
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#315d43]" />
                   </span>
                 </div>
               </div>

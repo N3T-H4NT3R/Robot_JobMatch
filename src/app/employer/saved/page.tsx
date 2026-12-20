@@ -3,12 +3,14 @@
 import { useState, useEffect } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { CandidateCard } from "@/components/employer/CandidateCard";
+import { InterviewRequestModal } from "@/components/employer/InterviewRequestModal";
 import { DEFAULT_SEARCH_CRITERIA, employerService, MatchedCandidate } from "@/lib/api/services/employer";
 import { Bookmark } from "lucide-react";
 
 export default function SavedCandidatesPage() {
   const [savedCandidates, setSavedCandidates] = useState<MatchedCandidate[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [selectedCandidate, setSelectedCandidate] = useState<MatchedCandidate | null>(null);
 
   useEffect(() => {
     const fetchSaved = async () => {
@@ -49,7 +51,7 @@ export default function SavedCandidatesPage() {
               <CandidateCard 
                 key={candidate.id} 
                 candidate={candidate} 
-                onRequestInterview={() => {}} // Add modal hookup here
+                onRequestInterview={setSelectedCandidate}
                 onSave={async (id) => {
                   await employerService.toggleSaveCandidate(id);
                   // Optimistically remove from UI
@@ -60,6 +62,12 @@ export default function SavedCandidatesPage() {
           </div>
         )}
       </div>
+      <InterviewRequestModal
+        isOpen={!!selectedCandidate}
+        onClose={() => setSelectedCandidate(null)}
+        candidateId={selectedCandidate?.id || ""}
+        candidateName={selectedCandidate?.name || ""}
+      />
     </DashboardLayout>
   );
 }

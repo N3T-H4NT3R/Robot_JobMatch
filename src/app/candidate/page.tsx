@@ -42,7 +42,7 @@ function completion(profile: CandidateProfile) {
   };
 }
 
-function formatInterviewDate(value?: string) {
+function formatInterviewDate(value?: string | null) {
   if (!value) return "Date not set";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "Date not set" : date.toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });

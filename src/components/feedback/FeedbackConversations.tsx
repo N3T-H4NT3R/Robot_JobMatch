@@ -54,7 +54,7 @@ export function FeedbackConversations({ feedbackType, latestSubmission }: Feedba
         });
       if (latestSubmission && !remoteIds.has(latestSubmission.id)) {
         const latestSaved = savedById.get(latestSubmission.id);
-        if (latestSaved) conversations.unshift(latestSaved);
+        if (latestSaved) conversations.unshift({ ...latestSaved, admin_response: latestSaved.admin_response ?? "" });
       }
       conversations.forEach((item) => rememberFeedbackSubmission(feedbackType, item));
       setSubmissions(conversations);

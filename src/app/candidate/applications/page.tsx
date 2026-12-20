@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, Building2, CalendarClock, FileText } from "lucide-react";
+import { AlertTriangle, Building2, CalendarClock, FileText, Minus, Plus } from "lucide-react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
 import { recruitmentService, type CandidateRejection } from "@/lib/api/services/recruitment";
@@ -26,6 +26,7 @@ export default function CandidateApplicationsPage() {
   const [hasNextPage, setHasNextPage] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState("");
+  const [isHistoryExpanded, setIsHistoryExpanded] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -62,13 +63,8 @@ export default function CandidateApplicationsPage() {
     }
   };
 
-  const rejectionCount = rejections.reduce((maximum, row) => {
-    const count = Number(row.rejection_count ?? row.reject_count_after ?? 0);
-    return Number.isFinite(count) ? Math.max(maximum, count) : maximum;
-  }, rejections.length);
-  const photo = resolveMediaUrl(rejections.find((row) => row.professional_photo)?.professional_photo);
-  const name = rejections.find((row) => row.professional_name)?.professional_name || "Your applications";
-  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "P";
+  const organizationName = rejections.find((row) => row.organization_name)?.organization_name || "Organization";
+  const organizationLogo = resolveMediaUrl(rejections.find((row) => row.organization_logo || row.organazation_logo)?.organization_logo || rejections.find((row) => row.organization_logo || row.organazation_logo)?.organazation_logo || "");
 
   return (
     <DashboardLayout role="candidate">
@@ -82,15 +78,23 @@ export default function CandidateApplicationsPage() {
           <article className="overflow-hidden rounded-2xl border border-red-200 bg-white shadow-sm">
             <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
               <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary-50 text-sm font-semibold text-primary-800">
-                  {photo ? <span role="img" aria-label={`${name} profile photo`} className="h-full w-full bg-cover bg-center" style={{ backgroundImage: `url("${photo}")` }} /> : initials}
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary-50 text-primary-800">
+                  {organizationLogo ? <span role="img" aria-label={`${organizationName} logo`} className="h-full w-full rounded-full bg-cover bg-center bg-no-repeat" style={{ backgroundImage: `url("${organizationLogo}")` }} /> : <Building2 className="h-5 w-5" aria-hidden="true" />}
                 </div>
-                <div><h2 className="font-semibold text-slate-900">{name}</h2><p className="text-sm text-slate-500">Rejection Count: {rejectionCount}</p></div>
+                <div><h2 className="font-semibold text-slate-900">{organizationName}</h2></div>
               </div>
-              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">Full history</span>
+              <button
+                type="button"
+                aria-expanded={isHistoryExpanded}
+                aria-controls="rejection-history"
+                onClick={() => setIsHistoryExpanded((expanded) => !expanded)}
+                className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+              >
+                Full history {isHistoryExpanded ? <Minus className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+              </button>
             </header>
 
-            <div className="bg-slate-50/70 p-4 sm:p-5">
+            {isHistoryExpanded && <div id="rejection-history" className="bg-slate-50/70 p-4 sm:p-5">
               <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500"><FileText className="h-4 w-4" />Rejection history</h3>
               <div className="scrollbar-hidden mt-3 max-h-[65vh] space-y-3 overflow-y-auto overscroll-contain pr-1">
               {rejections.map((row) => (
@@ -108,7 +112,7 @@ export default function CandidateApplicationsPage() {
               ))}
               {hasNextPage && <div className="flex flex-col items-center gap-2 py-2">{loadMoreError && <p role="alert" className="text-sm text-red-700">{loadMoreError}</p>}<Button type="button" variant="outline" isLoading={isLoadingMore} onClick={() => void loadMore()}>Show 4 more</Button></div>}
               </div>
-            </div>
+            </div>}
           </article>
         )}
       </div>

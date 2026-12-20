@@ -1,15 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
 import { recruitmentService, type JobApplication } from "@/lib/api/services/recruitment";
 import { professionalsService, type ProfessionalProfile } from "@/lib/api/services/professionals";
-import { Calendar, CheckCircle2, CheckSquare, Clock, MapPin, User } from "lucide-react";
+import { Calendar, CheckCircle2, CheckSquare, Clock, FileText, MapPin, User, Video } from "lucide-react";
 import { toast } from "react-toastify";
 import { useAppDialog } from "@/components/ui/useAppDialog";
 
-type Decision = "hired" | "rejected" | "employment-ended";
+type Decision = "hired" | "unhired" | "rejected" | "employment-ended";
 type InterviewAction = "complete" | "accepted" | Decision | "approve-reschedule" | "reject-reschedule";
 type HistoryRecord = Record<string, unknown>;
 
@@ -28,11 +28,14 @@ function historyRows(value: unknown): HistoryRecord[] {
 }
 
 function matchingHistoryRecord(history: unknown, application: JobApplication, historyType: string) {
-  return historyRows(history).find((row) =>
-    relationId(row.professional) === String(application.professional)
-    && relationId(row.organization ?? row.employer) === String(application.organization)
-    && String(row.history_type ?? "").toLowerCase() === historyType
-  );
+  const expectedType = historyType.toLowerCase().replace(/[^a-z]/g, "");
+  return historyRows(history).find((row) => {
+    const rowType = String(row.history_type_display ?? row.history_type ?? row.event_type ?? row.action ?? row.status ?? "").toLowerCase().replace(/[^a-z]/g, "");
+    const sameApplication = relationId(row.application) === String(application.id);
+    const samePeople = relationId(row.professional) === String(application.professional)
+      && relationId(row.organization ?? row.employer) === String(application.organization);
+    return (sameApplication || samePeople) && rowType.includes(expectedType);
+  });
 }
 
 function relationId(value: unknown): string | null {
@@ -97,17 +100,26 @@ function enrichInterviews(applications: JobApplication[], history: unknown) {
     const pairHistory = historyByProfessionalOrganization.get(pairKey) ?? [];
     const event = historyByApplication.get(String(application.id))
       ?? (pairApplications.length === 1 ? pairHistory[0] : undefined);
-    const eventType = String(event?.history_type ?? event?.event_type ?? event?.action ?? event?.status ?? "").toLowerCase();
-    if (eventType.includes("employment_ended")) decisions[application.id] = "employment-ended";
-    else if (eventType.includes("hire")) decisions[application.id] = "hired";
+    const eventType = String(event?.history_type_display ?? event?.history_type ?? event?.event_type ?? event?.action ?? event?.status ?? "").toLowerCase().replace(/[^a-z]/g, "");
+    if (eventType.includes("unhir")) decisions[application.id] = "unhired";
+    else if (eventType.includes("employmentended")) decisions[application.id] = "employment-ended";
+    else if (eventType.includes("hired")) decisions[application.id] = "hired";
     const historyId = Number(event?.id);
-    if (Number.isInteger(historyId) && historyId > 0 && (eventType.includes("hire") || eventType.includes("employment_ended"))) {
+    if (Number.isInteger(historyId) && historyId > 0 && !eventType.includes("unhir") && (eventType.includes("hired") || eventType.includes("employmentended"))) {
       employmentHistoryIds[application.id] = historyId;
     }
     const professionalName = application.professional_name || historyProfessionalName(event);
     return professionalName ? { ...application, professional_name: professionalName } : application;
   });
   return { interviews, decisions, employmentHistoryIds };
+}
+
+function isUnhiredInterview(application: JobApplication, decisions: Record<number, Decision>) {
+  const status = application.status.toLowerCase().replaceAll("_", " ");
+  return decisions[application.id] !== "hired"
+    && decisions[application.id] !== "employment-ended"
+    && status !== "hired"
+    && status !== "employment ended";
 }
 
 function formatDate(value: string) {
@@ -120,6 +132,7 @@ export default function EmployerInterviewsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [processingId, setProcessingId] = useState<number | null>(null);
+  const [processingAction, setProcessingAction] = useState<InterviewAction | null>(null);
   const [decisions, setDecisions] = useState<Record<number, Decision>>({});
   const [availabilityStatuses, setAvailabilityStatuses] = useState<Record<number, ProfessionalProfile["availability_status"]>>({});
   const [employmentHistoryIds, setEmploymentHistoryIds] = useState<Record<number, number>>({});
@@ -134,7 +147,7 @@ export default function EmployerInterviewsPage() {
     ]);
     const interviewRows = rows.filter((application) => application.request_type === "interview" || application.request_type === "reschedule_requested");
     const enriched = enrichInterviews(interviewRows, history);
-    setInterviews(enriched.interviews);
+    setInterviews(enriched.interviews.filter((application) => isUnhiredInterview(application, enriched.decisions)));
     setDecisions((current) => ({ ...current, ...enriched.decisions }));
     setEmploymentHistoryIds((current) => ({ ...current, ...enriched.employmentHistoryIds }));
   }, []);
@@ -146,7 +159,7 @@ export default function EmployerInterviewsPage() {
         if (active) {
           const interviewRows = rows.filter((application) => application.request_type === "interview" || application.request_type === "reschedule_requested");
           const enriched = enrichInterviews(interviewRows, history);
-          setInterviews(enriched.interviews);
+          setInterviews(enriched.interviews.filter((application) => isUnhiredInterview(application, enriched.decisions)));
           setDecisions(enriched.decisions);
           setEmploymentHistoryIds(enriched.employmentHistoryIds);
           const profileEntries = await Promise.all(enriched.interviews
@@ -250,6 +263,7 @@ export default function EmployerInterviewsPage() {
     if (!await confirm({ title: action === "complete" ? "Complete interview" : action === "accepted" ? "Accept interview request" : action === "approve-reschedule" ? "Approve reschedule" : action === "reject-reschedule" ? "Reject reschedule" : action === "hired" ? "Confirm hire" : "Confirm rejection", description: confirmation, confirmLabel: action === "complete" ? "Mark complete" : action === "accepted" ? "Accept request" : action === "approve-reschedule" ? "Approve reschedule" : action === "reject-reschedule" ? "Reject reschedule" : action === "hired" ? "Hire candidate" : "Reject candidate", danger: action === "rejected" || action === "reject-reschedule" })) return;
 
     setProcessingId(application.id);
+    setProcessingAction(action);
     setError("");
     try {
       if (action === "complete") {
@@ -288,8 +302,8 @@ export default function EmployerInterviewsPage() {
         }
         toast.success(`${application.professional_name} marked as hired.`);
       } else {
-        await recruitmentService.respond(application.id, { action: "declined" });
-        setDecisions((current) => ({ ...current, [application.id]: "rejected" }));
+        await recruitmentService.markUnhired(application.id);
+        setDecisions((current) => ({ ...current, [application.id]: "unhired" }));
         toast.success(`${application.professional_name} was rejected.`);
       }
     } catch (reason: unknown) {
@@ -300,13 +314,23 @@ export default function EmployerInterviewsPage() {
           if (refreshedApplication && refreshedApplication.reschedule_pending === false) {
             const interviewRows = rows.filter((item) => item.request_type === "interview" || item.request_type === "reschedule_requested");
             const enriched = enrichInterviews(interviewRows, await recruitmentService.professionalHistory());
-            setInterviews(enriched.interviews);
+            setInterviews(enriched.interviews.filter((item) => isUnhiredInterview(item, enriched.decisions)));
             setDecisions((current) => ({ ...current, ...enriched.decisions }));
             toast.success(action === "approve-reschedule" ? "Reschedule request approved." : "Reschedule request rejected.");
             return;
           }
         } catch {
           // Preserve the original review error if the confirmation refresh also fails.
+        }
+      }
+      if (action === "rejected" && reason instanceof Error && /hiring decision has already been recorded for this application/i.test(reason.message)) {
+        setError("");
+        try {
+          await loadInterviews();
+          toast.info("A hiring decision was already recorded.");
+          return;
+        } catch {
+          // Preserve the server response if the refresh also fails.
         }
       }
       if (action === "hired" && reason instanceof Error && /already been hired by your organization/i.test(reason.message)) {
@@ -328,6 +352,7 @@ export default function EmployerInterviewsPage() {
       toast.error(message);
     } finally {
       setProcessingId(null);
+      setProcessingAction(null);
     }
   };
 
@@ -365,58 +390,58 @@ export default function EmployerInterviewsPage() {
               const isEmploymentEnded = decision === "employment-ended";
               const hasRescheduleRequest = interview.reschedule_pending === true || interview.request_type === "reschedule_requested" || interview.status === "reschedule_requested";
               const isBusy = processingId === interview.id;
+              const actionIsBusy = (action: InterviewAction) => isBusy && processingAction === action;
+              const scheduledDate = interview.proposed_interview_date || interview.interview_date;
+              const hasDifferentOriginalDate = Boolean(interview.proposed_interview_date && interview.interview_date && interview.proposed_interview_date !== interview.interview_date);
 
               return (
-                <article key={interview.id} className="flex flex-col gap-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:flex-row">
+                <article key={interview.id} className="group flex flex-col gap-6 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition-shadow hover:shadow-md sm:p-6 md:flex-row">
                   <div className="flex-1 space-y-4">
                     <div>
-                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                      <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold capitalize ring-1 ring-inset ${
                         decision === "hired"
-                          ? "bg-emerald-100 text-emerald-700"
+                          ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
                           : isEmploymentEnded
-                            ? "bg-slate-100 text-slate-700"
+                            ? "bg-slate-50 text-slate-700 ring-slate-200"
                           : hasRescheduleRequest
-                          ? "bg-primary-100 text-primary-800"
+                          ? "bg-primary-50 text-primary-700 ring-primary-200"
                           : interview.status === "pending"
-                          ? "bg-amber-100 text-amber-700"
+                          ? "bg-amber-50 text-amber-700 ring-amber-200"
                           : isAccepted || isInterviewed
-                            ? "bg-emerald-100 text-emerald-700"
-                            : "bg-slate-100 text-slate-700"
+                            ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                            : "bg-slate-50 text-slate-700 ring-slate-200"
                       }`}>
-                        {decision === "hired" ? "Hired" : isEmploymentEnded ? "Employment ended" : hasRescheduleRequest ? "Reschedule requested" : isAccepted ? "Accepted" : isInterviewed ? "Interviewed" : interview.status}
+                        {decision === "hired" ? "Hired" : decision === "unhired" ? "Unhired" : isEmploymentEnded ? "Employment ended" : hasRescheduleRequest ? "Reschedule requested" : isAccepted ? "Accepted" : isInterviewed ? "Interviewed" : interview.status}
                       </span>
-                      <h2 className="mt-2 text-xl font-bold text-slate-900">{interview.description || "Interview request"}</h2>
-                      <p className="mt-1 flex items-center gap-1 text-sm font-medium text-primary-600">
-                        <User className="h-4 w-4" /> {interview.professional_name}
+                      <h2 className="mt-2 text-xl font-bold text-slate-900">Interview request</h2>
+                      <p className="mt-1 flex items-center gap-2 text-sm font-medium text-primary-700">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary-50"><User className="h-4 w-4" /></span>{interview.professional_name}
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-4 pt-2">
-                      <div className="flex items-center gap-2 text-sm text-slate-600">
-                        <Calendar className="h-4 w-4 text-slate-400" /> Requested {formatDate(interview.request_date)}
-                      </div>
-                      <div className="flex items-center gap-2 text-sm text-slate-600">
-                        <Clock className="h-4 w-4 text-slate-400" /> Response deadline {formatDate(interview.deadline)}
-                      </div>
-                      {interview.address && (
-                        <div className="flex items-center gap-2 text-sm text-slate-600">
-                          <MapPin className="h-4 w-4 text-slate-400" /> {interview.address}
+                    <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+                      {scheduledDate && <div className="flex items-start gap-3 rounded-xl border border-primary-100 bg-primary-50/70 p-3.5 sm:col-span-2">
+                        <span className="rounded-lg bg-white p-2 text-primary-700 shadow-sm"><Calendar className="h-4 w-4" /></span>
+                        <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-primary-700">{interview.proposed_interview_date ? "Proposed interview date" : "Interview date"}</p><p className="mt-0.5 text-sm font-semibold text-slate-900">{formatDate(scheduledDate)}</p>
+                          {hasDifferentOriginalDate && <p className="mt-1 text-xs text-slate-500">Original date: {formatDate(interview.interview_date!)}</p>}
                         </div>
-                      )}
-                      {interview.meeting_link && (
-                        <a className="text-sm font-medium text-primary-700 underline" href={interview.meeting_link} target="_blank" rel="noreferrer">Open meeting link</a>
-                      )}
+                      </div>}
+                      <div className="flex items-start gap-2.5 rounded-xl bg-slate-50 p-3"><Calendar className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /><div className="min-w-0"><p className="text-xs font-medium text-slate-500">Requested</p><p className="mt-0.5 break-words text-sm text-slate-700">{formatDate(interview.request_date)}</p></div></div>
+                      <div className="flex items-start gap-2.5 rounded-xl bg-slate-50 p-3"><Clock className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /><div className="min-w-0"><p className="text-xs font-medium text-slate-500">Response deadline</p><p className="mt-0.5 break-words text-sm text-slate-700">{formatDate(interview.deadline)}</p></div></div>
+                      {interview.address && <div className="flex items-start gap-2.5 rounded-xl bg-slate-50 p-3"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /><div className="min-w-0"><p className="text-xs font-medium text-slate-500">Location</p><p className="mt-0.5 break-words text-sm text-slate-700">{interview.address}</p></div></div>}
+                      {interview.meeting_link && <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 p-3"><Video className="h-4 w-4 shrink-0 text-slate-400" /><div className="min-w-0"><p className="text-xs font-medium text-slate-500">Meeting link</p><a className="mt-0.5 block break-all text-sm font-semibold text-primary-700 underline decoration-primary-300 underline-offset-4 hover:text-primary-900" href={interview.meeting_link} target="_blank" rel="noreferrer">{interview.meeting_link}</a></div></div>}
+                      {interview.description?.trim() && interview.description.trim().toLowerCase() !== "interview request" && <div className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-white p-3 sm:col-span-2"><FileText className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /><div className="min-w-0"><p className="text-xs font-medium text-slate-500">Request details</p><p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-slate-700">{interview.description}</p></div></div>}
                     </div>
                   </div>
 
-                  <div className="flex flex-col justify-center gap-2 border-t border-slate-100 pt-4 md:w-52 md:self-stretch md:border-l md:border-t-0 md:pl-6 md:pt-0">
+                  <div className="flex flex-col justify-center gap-2 border-t border-slate-100 pt-4 md:w-52 md:shrink-0 md:self-stretch md:border-l md:border-t-0 md:pl-6 md:pt-0">
                     {hasRescheduleRequest && !decision && <>
                       <div className="rounded-lg bg-primary-50 p-3 text-center text-primary-700">
                         <Clock className="mx-auto mb-1 h-6 w-6" />
                         <p className="text-sm font-medium">Reschedule requested</p>
                       </div>
-                      <Button size="sm" onClick={() => void runAction(interview, "approve-reschedule")} isLoading={isBusy} className="w-full">Approve reschedule</Button>
-                      <Button size="sm" onClick={() => void runAction(interview, "reject-reschedule")} isLoading={isBusy} variant="danger" className="w-full">Reject reschedule</Button>
+                      <Button size="sm" onClick={() => void runAction(interview, "approve-reschedule")} isLoading={actionIsBusy("approve-reschedule")} disabled={processingId !== null} className="w-full">Approve reschedule</Button>
+                      <Button size="sm" onClick={() => void runAction(interview, "reject-reschedule")} isLoading={actionIsBusy("reject-reschedule")} disabled={processingId !== null} variant="danger" className="w-full">Reject reschedule</Button>
                     </>}
 
                     {interview.status === "pending" && !hasRescheduleRequest && !decision && <>
@@ -424,8 +449,6 @@ export default function EmployerInterviewsPage() {
                         <Clock className="mx-auto mb-1 h-6 w-6" />
                         <p className="text-sm font-medium">Awaiting Review</p>
                       </div>
-                      <Button size="sm" onClick={() => void runAction(interview, "accepted")} isLoading={isBusy} className="w-full">Accept</Button>
-                      <Button size="sm" onClick={() => void runAction(interview, "rejected")} isLoading={isBusy} variant="danger" className="w-full">Reject</Button>
                     </>}
 
                     {isAccepted && !hasRescheduleRequest && !decision && (
@@ -434,7 +457,7 @@ export default function EmployerInterviewsPage() {
                           <CheckCircle2 className="mx-auto mb-1 h-6 w-6" />
                           <p className="text-sm font-medium">Accepted</p>
                         </div>
-                        <Button size="sm" onClick={() => void runAction(interview, "complete")} isLoading={isBusy} className="w-full">
+                        <Button size="sm" onClick={() => void runAction(interview, "complete")} isLoading={actionIsBusy("complete")} disabled={processingId !== null} className="w-full">
                           <CheckSquare className="mr-2 h-4 w-4" /> Complete the interview
                         </Button>
                       </>
@@ -446,8 +469,8 @@ export default function EmployerInterviewsPage() {
                           <CheckSquare className="mx-auto mb-1 h-6 w-6" />
                           <p className="text-sm font-medium">Interviewed</p>
                         </div>
-                        <Button size="sm" onClick={() => void runAction(interview, "hired")} isLoading={isBusy} variant="secondary" className="w-full">Hire</Button>
-                        <Button size="sm" onClick={() => void runAction(interview, "rejected")} isLoading={isBusy} variant="danger" className="w-full">Reject</Button>
+                        <Button size="sm" onClick={() => void runAction(interview, "hired")} isLoading={actionIsBusy("hired")} disabled={processingId !== null} variant="secondary" className="w-full">Hire</Button>
+                        <Button size="sm" onClick={() => void runAction(interview, "rejected")} isLoading={actionIsBusy("rejected")} disabled={processingId !== null} variant="danger" className="w-full">Reject</Button>
                       </>
                     )}
 
@@ -455,7 +478,7 @@ export default function EmployerInterviewsPage() {
                       <>
                         <div className={`rounded-lg p-3 text-center ${decision === "hired" ? "bg-emerald-50 text-emerald-700" : isEmploymentEnded ? "bg-slate-100 text-slate-700" : "bg-red-50 text-red-700"}`}>
                           <CheckCircle2 className="mx-auto mb-1 h-6 w-6" />
-                          <p className="text-sm font-medium">{decision === "hired" ? "Hired" : isEmploymentEnded ? "Employment ended" : "Rejected"}</p>
+                          <p className="text-sm font-medium">{decision === "hired" ? "Hired" : decision === "unhired" ? "Unhired" : isEmploymentEnded ? "Employment ended" : "Rejected"}</p>
                         </div>
                         {decision === "hired" && (availabilityStatuses[interview.id] ?? "employed") === "employed" && <Button type="button" size="sm" className="w-full" disabled={isBusy} onClick={() => { setError(""); setEmploymentEndConfirmName(""); setEmploymentEndApplication(interview); }}>Employment ended</Button>}
                       </>

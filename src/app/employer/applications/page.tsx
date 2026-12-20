@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BriefcaseBusiness, ChevronDown, FileText } from "lucide-react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Button } from "@/components/ui/Button";
-import { recruitmentService, type CandidateRejection, type JobApplication, type RecruitmentUsageHistory } from "@/lib/api/services/recruitment";
+import { recruitmentService, type CandidateRejection } from "@/lib/api/services/recruitment";
 import { BackendApiError } from "@/lib/api/services/backend-request";
 import { resolveMediaUrl } from "@/lib/api/services/media-url";
 import { toast } from "react-toastify";
@@ -17,19 +17,11 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 export default function EmployerApplicationsPage() {
-  const [items, setItems] = useState<JobApplication[]>([]);
-  const [usageHistory, setUsageHistory] = useState<RecruitmentUsageHistory[]>([]);
   const [rejections, setRejections] = useState<CandidateRejection[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
-  const [requestPage, setRequestPage] = useState(1);
-  const [hasMoreRequests, setHasMoreRequests] = useState(false);
-  const [loadingMoreRequests, setLoadingMoreRequests] = useState(false);
-  const [usagePage, setUsagePage] = useState(1);
   const [rejectionPage, setRejectionPage] = useState(1);
-  const [hasMoreUsage, setHasMoreUsage] = useState(false);
   const [hasMoreRejections, setHasMoreRejections] = useState(false);
-  const [loadingMoreUsage, setLoadingMoreUsage] = useState(false);
   const [loadingMoreRejections, setLoadingMoreRejections] = useState(false);
   const [expandedCandidates, setExpandedCandidates] = useState<number[]>([]);
 
@@ -55,25 +47,8 @@ export default function EmployerApplicationsPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.allSettled([
-      recruitmentService.organizationApplicationsPage(1, 2),
-      recruitmentService.professionalHistoryPage(1, 4),
-      recruitmentService.rejectionHistoryPage(1, 4),
-    ]).then(([applicationsResult, historyResult, rejectionResult]) => {
+    Promise.allSettled([recruitmentService.rejectionHistoryPage(1, 4)]).then(([rejectionResult]) => {
       if (!active) return;
-      if (applicationsResult.status === "rejected") {
-        setError(errorMessage(applicationsResult.reason, "Could not load recruitment requests."));
-        return;
-      }
-      const applications = applicationsResult.value;
-      setItems(applications.results);
-      setRequestPage(1);
-      setHasMoreRequests(applications.hasNext);
-      if (historyResult.status === "fulfilled") {
-        setUsageHistory(historyResult.value.results as RecruitmentUsageHistory[]);
-        setUsagePage(1);
-        setHasMoreUsage(historyResult.value.hasNext);
-      }
       if (rejectionResult.status === "fulfilled") {
         setRejections(rejectionResult.value.results);
         setRejectionPage(1);
@@ -86,44 +61,6 @@ export default function EmployerApplicationsPage() {
     });
     return () => { active = false; };
   }, []);
-
-  const showMoreRequests = async () => {
-    if (loadingMoreRequests || !hasMoreRequests) return;
-    setLoadingMoreRequests(true);
-    const nextPage = requestPage + 1;
-    try {
-      const result = await recruitmentService.organizationApplicationsPage(nextPage, 2);
-      setItems((current) => {
-        const existingIds = new Set(current.map((item) => item.id));
-        return [...current, ...result.results.filter((item) => !existingIds.has(item.id))];
-      });
-      setRequestPage(nextPage);
-      setHasMoreRequests(result.hasNext);
-    } catch (reason) {
-      const message = errorMessage(reason, "Could not load more requests.");
-      setError(message);
-      toast.error(message);
-    } finally {
-      setLoadingMoreRequests(false);
-    }
-  };
-
-  const showMoreUsage = async () => {
-    const nextPage = usagePage + 1;
-    setLoadingMoreUsage(true);
-    try {
-      const result = await recruitmentService.professionalHistoryPage(nextPage, 4);
-      setUsageHistory((current) => [...current, ...(result.results as RecruitmentUsageHistory[])]);
-      setUsagePage(nextPage);
-      setHasMoreUsage(result.hasNext);
-    } catch (reason) {
-      const message = errorMessage(reason, "Could not load more usage history.");
-      setError(message);
-      toast.error(message);
-    } finally {
-      setLoadingMoreUsage(false);
-    }
-  };
 
   const showMoreRejections = async () => {
     const nextPage = rejectionPage + 1;
@@ -152,21 +89,7 @@ export default function EmployerApplicationsPage() {
 
         {error && !/you do not have permission to perform this action/i.test(error) && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
-        {isLoading ? <p role="status" className="py-8 text-sm text-slate-500">Loading recruitment requests...</p> : <>
-          <section className="space-y-3">
-            <h2 className="font-semibold">Your requests</h2>
-            {items.length === 0 ? <p className="rounded-xl border border-dashed p-6 text-sm text-slate-500">No recruitment requests yet.</p> : <div className="scrollbar-hidden max-h-[70vh] space-y-3 overflow-y-auto overscroll-contain pr-1">
-              {items.map((item) => (
-                <article key={item.id} className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
-                  <div><h3 className="font-semibold capitalize">{item.request_type.replaceAll("_", " ")} · {item.professional_name}</h3><p className="text-sm text-slate-600">{item.description}</p><p className="mt-1 text-xs capitalize text-slate-500">Status: {item.status} · Deadline: {new Date(item.deadline).toLocaleString()}</p></div>
-                </article>
-              ))}
-              {hasMoreRequests && <div className="flex justify-center py-2"><Button size="sm" variant="outline" isLoading={loadingMoreRequests} disabled={loadingMoreRequests} onClick={() => void showMoreRequests()}>Show 2 more</Button></div>}
-            </div>}
-          </section>
-
-          <section className="space-y-3"><h2 className="font-semibold">Recruitment usage history</h2>{usageHistory.length ? usageHistory.map((row) => <p key={row.id} className="rounded-lg border bg-white p-3 text-sm text-slate-700">{row.professional_name ?? "Professional"} · {row.hiring_count} hires · {row.interview_count} interviews · {new Date(row.request_date).toLocaleDateString()}</p>) : <p className="text-sm text-slate-500">No usage records.</p>}{hasMoreUsage && <Button size="sm" variant="outline" isLoading={loadingMoreUsage} disabled={loadingMoreUsage} onClick={() => void showMoreUsage()}>See more</Button>}</section>
-
+        {isLoading ? <p role="status" className="py-8 text-sm text-slate-500">Loading recruitment history...</p> : <>
           <section className="space-y-3">
             <div><h2 className="font-semibold">Candidate rejections</h2><p className="text-sm text-slate-500">Review candidate rejection history by professional.</p></div>
             {rejectionGroups.length ? rejectionGroups.map((candidate) => {
