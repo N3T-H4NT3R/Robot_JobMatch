@@ -42,8 +42,8 @@ export function SignOutButton({ role, collapsed = false }: SignOutButtonProps) {
         onClick={handleSignOut}
         isLoading={isSigningOut}
       >
-        <LogOut className={`h-5 w-5 shrink-0 ${collapsed ? "" : "mr-3"}`} />
-        {!collapsed && "Sign out"}
+        <LogOut className={`h-5 w-5 shrink-0 transition-[margin] duration-500 ease-in-out ${collapsed ? "mr-0" : "mr-3"}`} />
+        <span className={`overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-500 ease-in-out ${collapsed ? "max-w-0 opacity-0" : "max-w-20 opacity-100"}`}>Sign out</span>
       </Button>
       {errorMessage && (
         <p role="alert" className="mt-2 px-3 text-xs text-red-700">
