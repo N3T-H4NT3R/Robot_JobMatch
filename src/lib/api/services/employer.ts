@@ -5,9 +5,9 @@ import { resolveMediaUrl } from "./media-url";
 type WorkArrangement = CandidateProfile["preferredWorkArrangement"];
 export interface SearchCriteria {
   query: string;
+  skills: string[];
   category: string;
   qualification: string;
-  location: string;
   address: string;
   gender: "male" | "female" | "";
   minAge: number | "";
@@ -16,7 +16,7 @@ export interface SearchCriteria {
   workArrangement: WorkArrangement | "";
 }
 export const DEFAULT_SEARCH_CRITERIA: SearchCriteria = {
-  query: "", category: "", qualification: "", location: "", address: "",
+  query: "", skills: [], category: "", qualification: "", address: "",
   gender: "", minAge: "", maxAge: "", minExperience: 0, workArrangement: "",
 };
 export interface MatchReason { label: string; type: "positive" | "neutral"; }
@@ -41,8 +41,6 @@ export interface MatchedCandidate {
   matchReasons: MatchReason[];
   isSaved: boolean;
 }
-export interface MatchingConfig { immediateAvailabilityBoost: number; highExperienceBoost: number; locationMatchBoost: number; minExperienceWeight: number; filterMatchBoost: number; }
-export const DEFAULT_MATCHING_CONFIG: MatchingConfig = { immediateAvailabilityBoost: 20, highExperienceBoost: 15, locationMatchBoost: 15, minExperienceWeight: 1, filterMatchBoost: 5 };
 
 const SAVED_CANDIDATES_STORAGE_KEY = "rohbot:employer:saved-candidates";
 let savedIds = new Set<string>();
@@ -69,6 +67,16 @@ function persistSavedIds() {
   }
 }
 const normalize = (value: string) => value.toLowerCase().replaceAll("_", " ").replaceAll("-", " ");
+export const MATCH_SCORE_WEIGHTS = {
+  skills: 25,
+  qualification: 20,
+  experience: 15,
+  category: 12,
+  workArrangement: 10,
+  address: 8,
+  ageRange: 5,
+  gender: 5,
+} as const;
 const CANDIDATE_CACHE_TTL_MS = 30_000;
 let candidateProfilesCache: { profiles: ProfessionalProfile[]; expiresAt: number } | null = null;
 let candidateProfilesRequest: Promise<ProfessionalProfile[]> | null = null;
@@ -107,12 +115,36 @@ function mapProfile(profile: ProfessionalProfile): MatchedCandidate {
   return {
     id: String(profile.id), userId: typeof profile.user === "number" ? profile.user : profile.user.id ?? 0, name, profilePicture: resolveMediaUrl(profile.profile_picture), role: category, qualification,
     age, gender: profile.gender ?? null,
-    experienceYears: experience.length, location: profile.current_location,
+    experienceYears: calculateExperienceYears(experience), location: profile.current_location,
     professionalSummary: profile.professional_summary, skills: profile.skills,
     availability, workArrangement, isVerified: profile.verification_status === "verified",
     isActive: profile.availability_status === "available", matchScore: 0, matchReasons: [],
     isSaved: savedIds.has(String(profile.id)),
   };
+}
+
+function calculateExperienceYears(experiences: NonNullable<ProfessionalProfile["work_experiences"]>): number {
+  const today = new Date();
+  const intervals = experiences.flatMap((item) => {
+    const start = new Date(`${item.start_date}T00:00:00`).getTime();
+    const end = item.is_current || !item.end_date ? today.getTime() : new Date(`${item.end_date}T00:00:00`).getTime();
+    return Number.isFinite(start) && Number.isFinite(end) && end > start ? [{ start, end }] : [];
+  }).sort((left, right) => left.start - right.start);
+  if (!intervals.length) return 0;
+
+  let totalMilliseconds = 0;
+  let start = intervals[0].start;
+  let end = intervals[0].end;
+  for (const interval of intervals.slice(1)) {
+    if (interval.start <= end) end = Math.max(end, interval.end);
+    else {
+      totalMilliseconds += end - start;
+      start = interval.start;
+      end = interval.end;
+    }
+  }
+  totalMilliseconds += end - start;
+  return Math.floor(totalMilliseconds / (365.2425 * 24 * 60 * 60 * 1000));
 }
 
 function calculateAge(dateOfBirth: string | undefined): number | null {
@@ -126,28 +158,15 @@ function calculateAge(dateOfBirth: string | undefined): number | null {
 }
 
 export const employerService = {
-  searchCandidates: async (criteria: SearchCriteria, profiles?: ProfessionalProfile[], config: MatchingConfig = DEFAULT_MATCHING_CONFIG): Promise<MatchedCandidate[]> => {
+  searchCandidates: async (criteria: SearchCriteria, profiles?: ProfessionalProfile[]): Promise<MatchedCandidate[]> => {
     const candidateProfiles = profiles ?? await loadCandidateProfiles();
     const query = criteria.query.trim().toLowerCase();
-    return candidateProfiles.map(mapProfile).filter((candidate) => {
-      if (candidate.availability === "employed") return false;
-      if (criteria.category && normalize(candidate.role) !== normalize(criteria.category)) return false;
-      if (criteria.qualification && !normalize(candidate.qualification).includes(normalize(criteria.qualification))) return false;
-      if (criteria.location && normalize(candidate.location) !== normalize(criteria.location)) return false;
-      if (criteria.address && !normalize(candidate.location).includes(normalize(criteria.address))) return false;
-      if (criteria.gender && candidate.gender !== criteria.gender) return false;
-      if (criteria.minAge !== "" && (candidate.age === null || candidate.age < criteria.minAge)) return false;
-      if (criteria.maxAge !== "" && (candidate.age === null || candidate.age > criteria.maxAge)) return false;
-      if (candidate.experienceYears < criteria.minExperience) return false;
-      if (criteria.workArrangement && candidate.workArrangement !== criteria.workArrangement) return false;
-      return !query || [candidate.name, candidate.role, candidate.qualification, candidate.professionalSummary, candidate.location, ...candidate.skills].some((item) => normalize(item).includes(normalize(query)));
-    }).map((candidate) => {
+    return candidateProfiles.map(mapProfile).map((candidate) => {
       const searchTerms = [candidate.name, candidate.role, candidate.qualification, candidate.professionalSummary, candidate.location, ...candidate.skills].map(normalize);
       const criteriaChecks = [
         { active: Boolean(query), matches: searchTerms.some((item) => item.includes(normalize(query))), label: "Keyword match" },
         { active: Boolean(criteria.category), matches: normalize(candidate.role) === normalize(criteria.category), label: "Category match" },
         { active: Boolean(criteria.qualification), matches: normalize(candidate.qualification).includes(normalize(criteria.qualification)), label: "Qualification match" },
-        { active: Boolean(criteria.location), matches: normalize(candidate.location) === normalize(criteria.location), label: "Location match" },
         { active: Boolean(criteria.address), matches: normalize(candidate.location).includes(normalize(criteria.address)), label: "Address match" },
         { active: Boolean(criteria.gender), matches: candidate.gender === criteria.gender, label: "Gender match" },
         { active: criteria.minAge !== "" || criteria.maxAge !== "", matches: candidate.age !== null && (criteria.minAge === "" || candidate.age >= criteria.minAge) && (criteria.maxAge === "" || candidate.age <= criteria.maxAge), label: "Age range match" },
@@ -156,17 +175,45 @@ export const employerService = {
       ].filter((check) => check.active);
       const selectedCriteria = criteriaChecks.filter((check) => check.matches).map(({ label }) => ({ label, type: "positive" as const }));
 
-      let score = 50 + candidate.experienceYears * config.minExperienceWeight;
-      const reasons: MatchReason[] = [];
-      if (candidate.availability === "available") { score += config.immediateAvailabilityBoost; reasons.push({ label: "Available now", type: "positive" }); }
-      if (candidate.experienceYears >= 5) { score += config.highExperienceBoost; reasons.push({ label: "5+ years experience", type: "positive" }); }
-      if (criteria.location && normalize(candidate.location) === normalize(criteria.location)) { score += config.locationMatchBoost; }
-
-      if (criteriaChecks.length) {
-        reasons.unshift(...selectedCriteria);
-        score += selectedCriteria.length * config.filterMatchBoost;
-      }
-      return { ...candidate, matchScore: Math.min(Math.round(score), 100), matchReasons: reasons };
+      // Score only against criteria the employer selected. Query relevance
+      // favors skill overlap while still recognizing other profile text.
+      const queryTerms = [...new Set(normalize(query).split(/[^a-z0-9]+/).filter((term) => term.length > 1))];
+      const skillText = normalize(candidate.skills.join(" "));
+      const profileText = normalize([candidate.name, candidate.role, candidate.qualification, candidate.professionalSummary, candidate.location].join(" "));
+      const termCoverage = (text: string) => queryTerms.length
+        ? queryTerms.filter((term) => text.includes(term)).length / queryTerms.length
+        : 0;
+      const skillCoverage = termCoverage(skillText);
+      const profileCoverage = termCoverage(profileText);
+      const keywordScore = query ? skillCoverage * 75 + profileCoverage * 25 : 0;
+      const selectedSkillCoverage = criteria.skills.length
+        ? criteria.skills.filter((selected) => candidate.skills.some((skill) => normalize(selected) === normalize(skill))).length / criteria.skills.length * 100
+        : 0;
+      const combinedSkillScore = criteria.skills.length && query
+        ? selectedSkillCoverage * 0.7 + keywordScore * 0.3
+        : criteria.skills.length ? selectedSkillCoverage : keywordScore;
+      const experienceScore = criteria.minExperience > 0
+        ? Math.min(100, (candidate.experienceYears / criteria.minExperience) * 100)
+        : 0;
+      const scoreSignals = [
+        { active: Boolean(criteria.skills.length || query), weight: MATCH_SCORE_WEIGHTS.skills, score: combinedSkillScore },
+        { active: criteria.minAge !== "" || criteria.maxAge !== "", weight: MATCH_SCORE_WEIGHTS.ageRange, score: criteriaChecks.find((check) => check.label === "Age range match")?.matches ? 100 : 0 },
+        { active: Boolean(criteria.gender), weight: MATCH_SCORE_WEIGHTS.gender, score: candidate.gender === criteria.gender ? 100 : 0 },
+        { active: Boolean(criteria.category), weight: MATCH_SCORE_WEIGHTS.category, score: normalize(candidate.role) === normalize(criteria.category) ? 100 : 0 },
+        { active: Boolean(criteria.address), weight: MATCH_SCORE_WEIGHTS.address, score: normalize(candidate.location).includes(normalize(criteria.address)) ? 100 : 0 },
+        { active: Boolean(criteria.qualification), weight: MATCH_SCORE_WEIGHTS.qualification, score: normalize(candidate.qualification).includes(normalize(criteria.qualification)) ? 100 : 0 },
+        { active: criteria.minExperience > 0, weight: MATCH_SCORE_WEIGHTS.experience, score: experienceScore },
+        { active: Boolean(criteria.workArrangement), weight: MATCH_SCORE_WEIGHTS.workArrangement, score: candidate.workArrangement === criteria.workArrangement ? 100 : 0 },
+      ].filter((signal) => signal.active);
+      const weightedScore = scoreSignals.reduce((total, signal) => total + signal.weight * signal.score, 0);
+      // Keep the configured weights on a fixed 100-point scale. Unselected
+      // criteria contribute zero instead of inflating the selected ones.
+      const matchScore = Math.max(0, Math.min(100, Math.round(weightedScore / 100)));
+      const reasons: MatchReason[] = [...selectedCriteria];
+      if (criteria.skills.length || skillCoverage > 0) reasons.push({ label: `Skills match (${Math.round(combinedSkillScore)}%)`, type: "positive" });
+      if (candidate.availability === "available") reasons.push({ label: "Available now", type: "positive" });
+      if (candidate.experienceYears >= 5) reasons.push({ label: "5+ years experience", type: "positive" });
+      return { ...candidate, matchScore, matchReasons: reasons };
     }).sort((left, right) => right.matchScore - left.matchScore);
   },
   toggleSaveCandidate: async (id: string): Promise<{ success: boolean }> => {

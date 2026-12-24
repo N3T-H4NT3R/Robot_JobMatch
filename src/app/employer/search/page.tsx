@@ -30,7 +30,7 @@ const unknownAccessRequirements: AccessRequirements = {
 export default function EmployerSearchPage() {
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [candidates, setCandidates] = useState<MatchedCandidate[]>([]);
-  const [candidateCount, setCandidateCount] = useState(0);
+  const [registeredSkills, setRegisteredSkills] = useState<string[]>([]);
   const [accessRequirements, setAccessRequirements] = useState<AccessRequirements>(unknownAccessRequirements);
   const [checkingAccess, setCheckingAccess] = useState(true);
   const accessGranted = accessRequirements.organizationVerified === true
@@ -61,11 +61,28 @@ export default function EmployerSearchPage() {
 
   useEffect(() => {
     const profiles = candidatePages?.flatMap((page) => page.results) ?? [];
-    setCandidateCount(candidatePages?.[0]?.count ?? 0);
     void employerService.searchCandidates(criteria, profiles).then(setCandidates);
   }, [candidatePages, criteria]);
 
+  useEffect(() => {
+    let active = true;
+    void professionalsService.skills()
+      .then((skills) => { if (active) setRegisteredSkills(skills.map((skill) => skill.name)); })
+      .catch((error: unknown) => { console.error("Could not load available candidate skills.", error); });
+    return () => { active = false; };
+  }, []);
+
   const hasMoreCandidates = Boolean(candidatePages?.at(-1)?.next);
+  const totalCandidatePages = candidatePages?.[0] ? Math.ceil(candidatePages[0].count / pageSize) : 0;
+  const isRankingAllCandidates = totalCandidatePages > 0 && (candidatePages?.length ?? 0) < totalCandidatePages;
+  useEffect(() => {
+    if (!accessGranted || checkingAccess || !totalCandidatePages || size >= totalCandidatePages) return;
+    void setSize(totalCandidatePages);
+  }, [accessGranted, checkingAccess, setSize, size, totalCandidatePages]);
+
+  const availableSkills = [...new Set([...registeredSkills, ...(candidatePages?.flatMap((page) => page.results.flatMap((profile) => profile.skills ?? [])) ?? [])])]
+    .filter((skill) => skill.trim())
+    .sort((left, right) => left.localeCompare(right));
 
   const refreshAccessRequirements = useCallback(async (): Promise<AccessRequirements> => {
     setCheckingAccess(true);
@@ -91,6 +108,18 @@ export default function EmployerSearchPage() {
 
   useEffect(() => { void refreshAccessRequirements(); }, [refreshAccessRequirements]);
 
+  useEffect(() => {
+    if (!isMobileFilterOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setIsMobileFilterOpen(false); };
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [isMobileFilterOpen]);
+
   const accessChecks = [
     { label: "Verified organization", passed: accessRequirements.organizationVerified, icon: Building2 },
     { label: "Active subscription", passed: accessRequirements.activeSubscription, icon: CreditCard },
@@ -104,20 +133,22 @@ export default function EmployerSearchPage() {
         
         {/* Desktop Filters */}
         <div className="hidden md:block w-72 shrink-0">
-          <FilterPanel criteria={criteria} onChange={setCriteria} />
+          <FilterPanel criteria={criteria} availableSkills={availableSkills} onChange={setCriteria} />
         </div>
 
         {/* Main Content */}
         <div className="flex-1">
-          <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h1 className="text-2xl font-bold text-slate-900">Smart Candidate Matching</h1>
-              <p className="text-slate-500 text-sm mt-1">Verified professionals ranked against your recruitment criteria.</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Talent discovery</p>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Smart Candidate Matching</h1>
+              <p className="mt-1 text-sm leading-6 text-slate-500">Discover verified professionals ranked against your recruitment criteria.</p>
             </div>
             
             <Button 
               variant="outline" 
-              className="md:hidden flex items-center gap-2"
+              aria-haspopup="dialog"
+              className="min-h-11 w-full justify-center gap-2 rounded-xl border-slate-200 bg-white shadow-sm sm:w-auto md:hidden"
               onClick={() => setIsMobileFilterOpen(!isMobileFilterOpen)}
             >
               <SlidersHorizontal className="w-4 h-4" />
@@ -127,32 +158,35 @@ export default function EmployerSearchPage() {
 
           {/* Global Search Bar (Main) */}
           <div className="mb-6 relative">
-            <Search className="w-5 h-5 absolute left-4 top-3.5 text-slate-400" />
+            <Search className="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
             <input 
               type="text" 
               placeholder="Search by name, role, or skill..." 
               value={criteria.query}
               onChange={(e) => setCriteria({...criteria, query: e.target.value})}
-              className="w-full pl-12 pr-4 py-3 border border-slate-200 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent text-slate-900"
+              className="w-full rounded-2xl border border-slate-200 bg-white py-2 pl-12 pr-4 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
             />
           </div>
 
           {/* Mobile Filter Panel */}
-          {isMobileFilterOpen && (
-            <div className="md:hidden mb-6">
-              <FilterPanel criteria={criteria} onChange={setCriteria} />
-            </div>
-          )}
+          {isMobileFilterOpen && <div className="fixed inset-0 z-50 md:hidden">
+            <button type="button" aria-label="Close filters" onClick={() => setIsMobileFilterOpen(false)} className="absolute inset-0 bg-slate-950/45 backdrop-blur-[2px]" />
+            <aside role="dialog" aria-modal="true" aria-labelledby="mobile-filter-title" className="filter-drawer-enter absolute inset-y-0 left-0 flex w-[min(92vw,25rem)] flex-col bg-white shadow-2xl shadow-slate-950/20">
+              <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4"><div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">Candidate search</p><h2 id="mobile-filter-title" className="mt-0.5 text-lg font-semibold text-slate-950">Filters</h2></div><button type="button" aria-label="Close filters" onClick={() => setIsMobileFilterOpen(false)} className="rounded-xl p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"><X className="h-5 w-5" /></button></div>
+              <div className="min-h-0 flex-1"><FilterPanel mobileDrawer criteria={criteria} availableSkills={availableSkills} onChange={setCriteria} /></div>
+              <div className="border-t border-slate-100 bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"><Button type="button" className="min-h-11 w-full justify-center rounded-xl" onClick={() => setIsMobileFilterOpen(false)}>Show {candidates.length} candidates</Button></div>
+            </aside>
+          </div>}
 
           {/* Results Header */}
-          <div className="flex justify-between items-center mb-4">
+          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-slate-500">
-              {checkingAccess ? "Checking search access..." : !accessGranted ? "Complete access requirements to search" : isLoading ? "Loading candidates..." : candidateError ? "Candidate search is unavailable" : (
-                <>Found <span className="font-semibold text-slate-900">{candidates.length}</span> matches in {candidatePages?.flatMap((page) => page.results).length ?? 0} loaded of {candidateCount} candidates</>
+              {checkingAccess ? "Checking search access..." : !accessGranted ? "Complete access requirements to search" : isLoading || isRankingAllCandidates ? "Loading and ranking candidates..." : candidateError ? "Candidate search is unavailable" : (
+                <>Showing <span className="font-semibold text-slate-900">{candidates.length}</span> candidates ranked by matching score</>
               )}
             </p>
-            <div className="text-xs text-slate-400 flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <div className="flex items-center gap-1.5 text-xs text-slate-500">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 ring-4 ring-emerald-50"></span>
               Verified profiles only
             </div>
           </div>
@@ -198,7 +232,7 @@ export default function EmployerSearchPage() {
           )}
 
           {/* Loading Skeletons */}
-          {checkingAccess || (accessGranted && isLoading) ? (
+          {checkingAccess || (accessGranted && (isLoading || (!candidateError && isRankingAllCandidates))) ? (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               {[1, 2, 3, 4].map((i) => (
                 <div key={i} className="bg-white border border-slate-200 rounded-xl p-5 h-72 animate-pulse">
@@ -234,8 +268,8 @@ export default function EmployerSearchPage() {
               {candidates.length === 0 && (
                 <div className="text-center py-20 bg-white border border-slate-200 rounded-xl border-dashed">
                   <Search className="w-12 h-12 text-slate-300 mx-auto mb-4" />
-                  <h3 className="text-lg font-medium text-slate-900">No candidates match your criteria</h3>
-                  <p className="text-slate-500 mt-1">Try adjusting your filters, location, or minimum experience.</p>
+                  <h3 className="text-lg font-medium text-slate-900">No candidate profiles available</h3>
+                  <p className="text-slate-500 mt-1">Candidates will appear here when profiles are available.</p>
                   <Button 
                     variant="outline" 
                     className="mt-4"

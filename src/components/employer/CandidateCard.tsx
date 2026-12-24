@@ -24,45 +24,51 @@ export function CandidateCard({
 }: CandidateCardProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const matchScore = Math.max(0, Math.min(100, Math.round(candidate.matchScore)));
+  const showMatchScore = matchScore > 20;
+  const scoreRingOffset = 100 - matchScore;
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm hover:shadow-md transition-shadow flex flex-col h-full relative overflow-hidden">
-      {/* Match Score Ribbon */}
-      <div className="absolute top-0 right-0 bg-primary-50 text-primary-700 text-xs font-bold px-3 py-1 rounded-bl-lg flex items-center gap-1 border-b border-l border-primary-100">
-        <Sparkles className="w-3 h-3" />
-        {matchScore}% Match
-      </div>
+    <article className="relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm transition-[border-color,box-shadow,background-color] duration-200 ease-out hover:border-emerald-200 hover:bg-emerald-50/[0.12] hover:shadow-md hover:shadow-slate-900/5 motion-reduce:transition-none sm:p-5">
 
-      <div className="flex justify-between items-start mb-4 mt-2">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 shrink-0 overflow-hidden rounded-full bg-primary-100 text-primary-700 flex items-center justify-center font-bold text-lg">
+      {showMatchScore && <div role="img" aria-label={`${matchScore}% match`} className="match-score-enter absolute right-3 top-3 z-10 flex items-center gap-1.5 rounded-full border border-emerald-100 bg-white/95 py-1 pl-1 pr-2.5 text-emerald-800 shadow-sm backdrop-blur sm:right-4 sm:top-4">
+        <span className="relative grid h-8 w-8 place-items-center" aria-hidden="true">
+          <svg viewBox="0 0 40 40" className="absolute inset-0 h-full w-full -rotate-90">
+            <circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" strokeOpacity="0.12" strokeWidth="3" />
+            <circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="3" strokeDasharray="100.53" strokeDashoffset={100.53 * scoreRingOffset / 100} className="transition-[stroke-dashoffset] duration-700 ease-out motion-reduce:transition-none" />
+          </svg>
+          <Sparkles className="h-3.5 w-3.5" />
+        </span>
+        <span className="leading-none"><strong className="block text-xs font-bold tabular-nums">{matchScore}%</strong><span className="mt-0.5 block text-[10px] font-medium text-emerald-700/80">match</span></span>
+      </div>}
+
+      <div className="mb-4 mt-1 flex min-w-0 items-start gap-3 pr-20 sm:gap-4 sm:pr-24">
+          <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-2xl bg-primary-100 text-base font-bold text-primary-700 ring-1 ring-slate-900/5 sm:h-14 sm:w-14 sm:text-lg">
             {candidate.profilePicture && !imageFailed ? <img src={candidate.profilePicture} alt={`${candidate.name} profile`} onError={() => setImageFailed(true)} className="h-full w-full object-cover" /> : candidate.name
               .split(" ")
               .map((n) => n[0])
               .join("")}
           </div>
-          <div>
-            <h3 className="font-semibold text-slate-900 text-lg flex items-center gap-2">
-              {candidate.name}
+          <div className="min-w-0 pt-0.5">
+            <h3 className="flex min-w-0 items-center gap-1.5 text-base font-bold leading-tight text-slate-950 sm:text-lg">
+              <span className="truncate">{candidate.name}</span>
               {candidate.isVerified && (
-                <span title="Verified Professional">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                <span title="Verified Professional" className="shrink-0">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                 </span>
               )}
             </h3>
-            <p className="text-sm text-primary-600 font-medium">
+            <p className="mt-1 truncate text-sm font-semibold text-primary-700">
               {candidate.role}
             </p>
           </div>
-        </div>
       </div>
 
       {/* Professional Summary */}
-      <p className="text-sm text-slate-600 mb-4 line-clamp-2 italic">
+      <p className="mb-4 line-clamp-2 min-h-10 text-sm leading-5 text-slate-600 italic">
         &quot;{candidate.professionalSummary}&quot;
       </p>
 
-      <div className="space-y-2 mb-4 flex-1">
+      <div className="mb-4 flex-1 space-y-2.5">
         <div className="flex items-center gap-2 text-sm text-slate-600">
           <GraduationCap className="w-4 h-4 text-slate-400" />
           {candidate.qualification}
@@ -79,15 +85,15 @@ export function CandidateCard({
 
       {/* Match Reasons (Explainable AI) */}
       {candidate.matchReasons.length > 0 && (
-        <div className="mb-4 bg-slate-50 p-3 rounded-lg border border-slate-100">
-          <p className="text-xs font-semibold text-slate-500 mb-2 uppercase tracking-wide">
+        <div className="mb-4 rounded-xl border border-slate-100 bg-gradient-to-br from-slate-50 to-white p-3.5">
+          <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">
             Why this match?
           </p>
           <div className="flex flex-wrap gap-2">
             {candidate.matchReasons.map((reason, idx) => (
               <span
                 key={idx}
-                className={`text-xs px-2 py-1 rounded-md font-medium ${
+                className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
                   reason.type === "positive"
                     ? "bg-emerald-100 text-emerald-700"
                     : "bg-slate-200 text-slate-700"
@@ -105,7 +111,7 @@ export function CandidateCard({
           {candidate.skills.slice(0, 3).map((skill, index) => (
             <span
               key={index}
-              className="px-2.5 py-1 bg-white border border-slate-200 text-slate-600 text-xs font-medium rounded-md"
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600"
             >
               {skill}
             </span>
@@ -113,7 +119,7 @@ export function CandidateCard({
         </div>
       </div>
 
-      <div className="pt-4 border-t border-slate-100 flex items-center justify-between mt-auto">
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
         <span
           className={`text-xs font-medium px-2 py-1 rounded-full ${
             candidate.availability === "available"
@@ -125,10 +131,10 @@ export function CandidateCard({
         >
           {candidate.availability === "available" ? "Available" : candidate.availability === "unavailable" ? "Unavailable" : "Employed"}
         </span>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             onClick={() => onSave?.(candidate.id)}
-            className={`p-2 transition-colors ${candidate.isSaved ? "text-primary-600" : "text-slate-400 hover:text-primary-600"}`}
+            className={`rounded-xl p-2.5 transition-colors hover:bg-slate-50 ${candidate.isSaved ? "text-primary-600" : "text-slate-400 hover:text-primary-600"}`}
             title={candidate.isSaved ? "Remove from saved" : "Save Candidate"}
           >
             <BookmarkPlus
@@ -138,7 +144,7 @@ export function CandidateCard({
           <Button
             variant="outline"
             size="sm"
-            className="gap-2"
+            className="min-h-10 gap-2 rounded-xl px-3"
             onClick={() => onRequestInterview(candidate)}
           >
             <CalendarPlus className="w-4 h-4" />
@@ -146,6 +152,6 @@ export function CandidateCard({
           </Button>
         </div>
       </div>
-    </div>
+    </article>
   );
 }

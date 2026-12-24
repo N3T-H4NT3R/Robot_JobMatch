@@ -4,12 +4,14 @@ import { DEFAULT_SEARCH_CRITERIA, SearchCriteria } from "@/lib/api/services/empl
 
 interface FilterPanelProps {
   criteria: SearchCriteria;
+  availableSkills: string[];
   onChange: (newCriteria: SearchCriteria) => void;
+  mobileDrawer?: boolean;
 }
 
-export function FilterPanel({ criteria, onChange }: FilterPanelProps) {
+export function FilterPanel({ criteria, availableSkills, onChange, mobileDrawer = false }: FilterPanelProps) {
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm sticky top-24">
+    <div className={mobileDrawer ? "h-full overflow-y-auto overscroll-contain bg-white p-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" : "sticky top-24 max-h-[83dvh] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-5 shadow-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"}>
       <div className="flex items-center gap-2 font-semibold text-slate-900 mb-6 border-b border-slate-100 pb-4">
         <Filter className="w-5 h-5 text-primary-600" />
         Filter Candidates
@@ -29,6 +31,20 @@ export function FilterPanel({ criteria, onChange }: FilterPanelProps) {
               className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
             />
           </div>
+        </div>
+
+        <div>
+          <label className="mb-2 block text-sm font-medium text-slate-700">Skills</label>
+          {availableSkills.length ? <div className="max-h-44 space-y-1 overflow-y-auto overscroll-contain rounded-lg border border-slate-200 p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {availableSkills.map((skill) => {
+              const selected = criteria.skills.includes(skill);
+              return <label key={skill} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-slate-700 hover:bg-slate-50">
+                <input type="checkbox" checked={selected} onChange={(event) => onChange({ ...criteria, skills: event.target.checked ? [...criteria.skills, skill] : criteria.skills.filter((item) => item !== skill) })} className="h-4 w-4 rounded border-slate-300 accent-primary-600" />
+                <span>{skill}</span>
+              </label>;
+            })}
+          </div> : <p className="rounded-lg border border-dashed border-slate-200 px-3 py-2 text-xs text-slate-500">Candidate skills will appear here.</p>}
+          {criteria.skills.length > 0 && <p className="mt-1 text-xs text-slate-500">Matches candidates with any selected skill.</p>}
         </div>
 
         <div>
@@ -105,7 +121,7 @@ export function FilterPanel({ criteria, onChange }: FilterPanelProps) {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-2">Minimum qualification</label>
+          <label className="block text-sm font-medium text-slate-700 mb-2">Qualification</label>
           <select
             value={criteria.qualification}
             onChange={(e) => onChange({ ...criteria, qualification: e.target.value })}
@@ -132,24 +148,6 @@ export function FilterPanel({ criteria, onChange }: FilterPanelProps) {
             <span>0 yrs</span>
             <span>5 yrs</span>
             <span>10+ yrs</span>
-          </div>
-        </div>
-
-        {/* Location */}
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-2">Location</label>
-          <div className="relative">
-            <select 
-              value={criteria.location}
-              onChange={(e) => onChange({...criteria, location: e.target.value})}
-              className="w-full appearance-none px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary-500"
-            >
-              <option value="">Any Location</option>
-              <option value="Addis Ababa">Addis Ababa</option>
-              <option value="Adama">Adama</option>
-              <option value="Hawassa">Hawassa</option>
-            </select>
-            <ChevronDown className="w-4 h-4 absolute right-3 top-3 text-slate-400 pointer-events-none" />
           </div>
         </div>
 
