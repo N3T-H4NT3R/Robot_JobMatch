@@ -43,7 +43,7 @@ export default function LandingPage() {
               HEALTHCARE CAREERS &amp; ORGANIZATION SUPPORT
             </div>
             <h1 className="max-w-2xl text-4xl font-extrabold leading-[1.12] tracking-tight text-slate-950 sm:text-5xl lg:text-[3.5rem]">
-              Better connections for <span className="text-primary-700">healthcare</span> and care.
+              Better connections for <span className="text-primary-700">healthcare</span>
             </h1>
             <p className="mt-6 max-w-xl text-base leading-7 text-slate-600 sm:text-lg">
               Rohobot brings healthcare professionals and organizations together through profile review, recruitment tools, and career support.

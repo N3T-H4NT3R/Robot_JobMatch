@@ -24,7 +24,7 @@ export function PublicNavbar() {
               <HeartPulse className="h-4 w-4" />
             </span>
             <span className="truncate text-xs font-bold tracking-wide sm:text-sm">
-              ROHOBOT <span className="font-medium text-white/85">· Home-Based Healthcare &amp; Job Creation</span>
+              ROHOBOT <span className="font-medium text-white/85">· Job Creation Initiative</span>
             </span>
           </Link>
         </div>

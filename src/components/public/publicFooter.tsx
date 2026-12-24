@@ -12,7 +12,7 @@ export function PublicFooter() {
               Rohobot
             </Link>
             <p className="mt-3 max-w-sm text-sm leading-6 text-slate-600">
-              Home-based healthcare and professional connections, designed for care teams and healthcare professionals in Ethiopia.
+              Rohobot Job Creation Initiative. and professional connections, designed for care teams and healthcare professionals in Ethiopia.
             </p>
           </div>
 
@@ -36,7 +36,7 @@ export function PublicFooter() {
         </div>
 
         <div className="mt-8 flex flex-col gap-2 border-t border-slate-200 pt-5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-          <p>&copy; {new Date().getFullYear()} Rohobot Home-Based Health Care Service PLC. All rights reserved.</p>
+          <p>&copy; {new Date().getFullYear()} Rohobot Job Creation Initiative.</p>
           <p>Addis Ababa, Ethiopia</p>
         </div>
       </div>

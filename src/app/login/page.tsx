@@ -96,7 +96,7 @@ function LoginForm() {
               <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-600 text-white shadow-sm">
                 <HeartPulse className="h-5 w-5" aria-hidden="true" />
               </span>
-              <span className="text-lg font-bold tracking-tight">Rohobot</span>
+              <span className="text-lg font-bold tracking-tight pr-4">Rohobot</span>
             </Link>
 
             <span className="mt-12 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-medium text-primary-50 sm:mt-16">
@@ -104,14 +104,11 @@ function LoginForm() {
               A trusted healthcare network
             </span>
             <h1 className="mt-7 max-w-lg text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-[2.75rem]">
-              Where compassionate care meets opportunity.
+              A digital platform designed to connect healthcare professionals and healthcare organizations across Ethiopia.
             </h1>
-            <p className="mt-5 max-w-lg text-base leading-7 text-primary-100 sm:text-lg sm:leading-8">
-              Access healthcare career opportunities, professional development, and verified employer connections.
-            </p>
           </div>
 
-          <p className="mt-12 text-sm text-primary-100/80">Rohobot Home-Based Health Care Service PLC</p>
+          <p className="mt-12 text-sm text-primary-100/80">Rohobot Job Creation Initiative</p>
         </div>
 
         <div className="order-1 flex items-center justify-center p-7 sm:p-10 md:order-2 md:p-12 lg:p-16">
