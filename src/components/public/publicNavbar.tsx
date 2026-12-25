@@ -16,7 +16,7 @@ export function PublicNavbar() {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-50 shadow-sm">
+    <header className="sticky top-0 z-50 shadow-[0_4px_18px_-14px_rgba(15,23,42,0.45)]">
       <div className="brand-ribbon text-white">
         <div className="mx-auto flex min-h-11 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <Link href="/" aria-label="Rohobot home" className="flex min-w-0 items-center gap-2.5">
@@ -30,7 +30,7 @@ export function PublicNavbar() {
         </div>
       </div>
 
-      <nav aria-label="Main navigation" className="border-b border-slate-200 bg-white">
+      <nav aria-label="Main navigation" className="border-b border-slate-200/80 bg-white/95 backdrop-blur-xl">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex min-h-[62px] items-center justify-between gap-4">
             <Link href="/" className="flex shrink-0 items-center gap-2 text-sm font-bold text-primary-900 md:hidden" aria-label="Rohobot home">
@@ -57,8 +57,9 @@ export function PublicNavbar() {
                 type="button"
                 onClick={() => setIsOpen((open) => !open)}
                 aria-label={isOpen ? "Close menu" : "Open menu"}
+                aria-controls="mobile-navigation"
                 aria-expanded={isOpen}
-                className="rounded-lg p-2 text-slate-700 transition-colors hover:bg-primary-50"
+                className="rounded-xl p-2.5 text-slate-700 transition-colors hover:bg-primary-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
               >
                 {isOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
               </button>
@@ -66,7 +67,7 @@ export function PublicNavbar() {
           </div>
 
           {isOpen && (
-            <div className="space-y-1 border-t border-slate-100 py-3 md:hidden">
+            <div id="mobile-navigation" className="mobile-navigation-enter space-y-1 border-t border-slate-100 py-3 md:hidden">
               {links.map((link) => (
                 <Link key={link.href} onClick={() => setIsOpen(false)} href={link.href} className="block rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-primary-50">
                   {link.label}

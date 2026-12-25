@@ -87,10 +87,10 @@ function LoginForm() {
   const passwordErrors = fieldErrors.fieldErrors.password ?? [];
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--color-background)] px-4 py-6 sm:px-6 sm:py-10">
+    <main className="flex min-h-[100svh] items-center justify-center bg-[var(--color-background)] px-3 py-4 sm:px-6 sm:py-8 lg:px-8">
       <div className="brand-ribbon fixed inset-x-0 top-0 z-10 h-1.5" aria-hidden="true" />
-      <section className="grid w-full max-w-6xl grid-cols-1 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl md:min-h-[680px] md:grid-cols-2">
-        <div className="order-2 flex flex-col justify-between bg-gradient-to-br from-primary-800 to-primary-900 p-7 text-white sm:p-10 md:order-1 md:p-12">
+      <section className="grid w-full max-w-6xl grid-cols-1 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl md:min-h-[min(680px,calc(100svh-4rem))] md:grid-cols-2">
+        <div className="order-2 flex flex-col justify-between bg-gradient-to-br from-primary-800 to-primary-900 p-6 text-white sm:p-9 md:order-1 md:p-10 lg:p-12">
           <div>
             <Link href="/" className="inline-flex items-center gap-2.5" aria-label="Rohobot home">
               <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-600 text-white shadow-sm">
@@ -103,15 +103,31 @@ function LoginForm() {
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               A trusted healthcare network
             </span>
-            <h1 className="mt-7 max-w-lg text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-[2.75rem]">
-              A digital platform designed to connect healthcare professionals and healthcare organizations across Ethiopia.
+            <h1
+              aria-label="A digital platform designed to connect healthcare professionals and healthcare organizations across Ethiopia."
+              className="login-hero-title mt-7 max-w-xl font-serif text-[clamp(1.8rem,3.3vw,2.55rem)] font-medium leading-[1.24] tracking-[-0.035em] sm:mt-9"
+            >
+              {[
+                "A", "digital", "platform", "designed", "to", "connect", "healthcare",
+                "professionals", "and", "healthcare", "organizations", "across", "Ethiopia."
+              ].map((word, index) => (
+                <span key={`${word}-${index}`}>
+                  <span
+                    aria-hidden="true"
+                    className={`login-hero-word inline-block${index === 12 ? " font-semibold text-primary-200" : ""}`}
+                    style={{ animationDelay: `${index * 75}ms` }}
+                  >
+                    {word}
+                  </span>{index < 12 ? " " : ""}
+                </span>
+              ))}
             </h1>
           </div>
 
           <p className="mt-12 text-sm text-primary-100/80">Rohobot Job Creation Initiative</p>
         </div>
 
-        <div className="order-1 flex items-center justify-center p-7 sm:p-10 md:order-2 md:p-12 lg:p-16">
+        <div className="order-1 flex items-center justify-center px-6 py-10 sm:px-10 sm:py-12 md:order-2 md:px-10 md:py-12 lg:px-14 xl:px-16">
           <div className="w-full max-w-md">
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent-700">Welcome</p>
             <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-[2.15rem]">Sign in to Rohobot</h2>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import {
   ArrowRight,
   BriefcaseBusiness,
@@ -30,27 +31,43 @@ const pathways = [
   },
 ];
 
+const landingHeadlineWords = ["Better", "connections", "for", "healthcare"];
+
 export default function LandingPage() {
   return (
     <div>
-      <section className="relative overflow-hidden bg-[#f7faf6]">
-        <div className="pointer-events-none absolute -right-36 -top-32 h-[28rem] w-[28rem] rounded-full bg-accent-100/60 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-48 -left-40 h-[28rem] w-[28rem] rounded-full bg-primary-100/80 blur-3xl" />
-        <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[1.08fr_0.92fr] lg:gap-16 lg:px-8 lg:py-24">
-          <div>
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-primary-200 bg-white px-3.5 py-2 text-xs font-semibold tracking-wide text-primary-800 shadow-sm">
+      <section className="relative isolate overflow-hidden bg-[linear-gradient(135deg,#f7faf6_0%,#f4f8f3_58%,#fff6f9_100%)]">
+        <div className="landing-orb pointer-events-none absolute -right-36 -top-32 h-[22rem] w-[22rem] rounded-full bg-accent-100/65 blur-3xl sm:h-[28rem] sm:w-[28rem]" />
+        <div className="landing-orb landing-orb-delayed pointer-events-none absolute -bottom-48 -left-40 h-[22rem] w-[22rem] rounded-full bg-primary-100/80 blur-3xl sm:h-[28rem] sm:w-[28rem]" />
+        <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-12 sm:gap-12 sm:px-6 sm:py-16 md:py-20 lg:grid-cols-[1.08fr_0.92fr] lg:gap-16 lg:px-8 lg:py-24">
+          <div className="landing-reveal">
+            <div className="mb-5 inline-flex max-w-full items-center gap-2 rounded-full border border-primary-200 bg-white/90 px-3 py-2 text-[0.65rem] font-semibold leading-4 tracking-[0.08em] text-primary-800 shadow-sm sm:mb-6 sm:px-3.5 sm:text-xs sm:tracking-wide">
               <span className="h-2 w-2 rounded-full bg-accent-600" />
               HEALTHCARE CAREERS &amp; ORGANIZATION SUPPORT
             </div>
-            <h1 className="max-w-2xl text-4xl font-extrabold leading-[1.12] tracking-tight text-slate-950 sm:text-5xl lg:text-[3.5rem]">
-              Better connections for <span className="text-primary-700">healthcare</span>
+            <h1
+              aria-label="Better connections for healthcare"
+              className="max-w-2xl text-[clamp(2.5rem,6vw,4.25rem)] font-bold leading-[1.04] tracking-[-0.045em] text-slate-950"
+            >
+              {landingHeadlineWords.map((word, index) => (
+                <Fragment key={word}>
+                  <span
+                    aria-hidden="true"
+                    className={`landing-heading-word inline-block whitespace-nowrap${index === landingHeadlineWords.length - 1 ? " text-primary-700" : ""}`}
+                    style={{ animationDelay: `${(landingHeadlineWords.length - index - 1) * 150}ms` }}
+                  >
+                    {word}
+                  </span>
+                  {index < landingHeadlineWords.length - 1 ? " " : ""}
+                </Fragment>
+              ))}
             </h1>
-            <p className="mt-6 max-w-xl text-base leading-7 text-slate-600 sm:text-lg">
+            <p className="mt-5 max-w-xl text-base leading-7 text-slate-600 sm:mt-6 sm:text-lg sm:leading-8">
               Rohobot brings healthcare professionals and organizations together through profile review, recruitment tools, and career support.
             </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link href="/employer/register"><Button size="lg" className="w-full gap-2 sm:w-auto">Find healthcare talent <ArrowRight className="h-4 w-4" /></Button></Link>
-              <Link href="/login?role=candidate"><Button size="lg" variant="outline" className="w-full bg-white sm:w-auto">Candidate sign in</Button></Link>
+            <div className="mt-7 flex flex-col gap-3 min-[460px]:flex-row sm:mt-8">
+              <Link href="/employer/register"><Button size="lg" className="w-full gap-2 min-[460px]:w-auto">Find healthcare talent <ArrowRight className="h-4 w-4" /></Button></Link>
+              <Link href="/login?role=candidate"><Button size="lg" variant="outline" className="w-full bg-white min-[460px]:w-auto">Candidate sign in</Button></Link>
             </div>
             <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-slate-600">
               <span className="inline-flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-primary-700" /> Profile review workflow</span>
@@ -58,10 +75,10 @@ export default function LandingPage() {
             </div>
           </div>
 
-          <div className="relative mx-auto w-full max-w-xl">
+          <div className="landing-reveal landing-delay-2 relative mx-auto w-full max-w-xl lg:justify-self-end">
             <div className="absolute -right-4 -top-5 h-24 w-24 rounded-3xl bg-accent-100 sm:-right-6 sm:-top-6" />
             <div className="absolute -bottom-5 -left-5 h-28 w-28 rounded-full bg-primary-100" />
-            <div className="relative rounded-3xl border border-slate-200/80 bg-white p-5 shadow-[0_24px_70px_-35px_rgba(25,55,40,0.35)] sm:p-7">
+            <div className="relative rounded-[1.5rem] border border-white/80 bg-white/90 p-4 shadow-[0_24px_70px_-35px_rgba(25,55,40,0.35)] backdrop-blur sm:rounded-3xl sm:p-6 md:p-7">
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary-700">One connected platform</p>
@@ -69,8 +86,8 @@ export default function LandingPage() {
                 </div>
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-accent-50 text-accent-700"><HeartPulse className="h-6 w-6" /></span>
               </div>
-              <div className="mt-6 space-y-3">
-                <div className="flex items-center gap-4 rounded-2xl border border-slate-100 bg-[#fbfcfa] p-4">
+              <div className="mt-5 space-y-3 sm:mt-6">
+                <div className="flex items-center gap-3 rounded-2xl border border-slate-100 bg-[#fbfcfa] p-3.5 sm:gap-4 sm:p-4">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-100 text-primary-800"><UsersRound className="h-5 w-5" /></span>
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-slate-900">Professional profiles</p>
@@ -78,7 +95,7 @@ export default function LandingPage() {
                   </div>
                   <CheckCircle2 className="h-5 w-5 shrink-0 text-primary-600" />
                 </div>
-                <div className="flex items-center gap-4 rounded-2xl border border-slate-100 bg-[#fbfcfa] p-4">
+                <div className="flex items-center gap-3 rounded-2xl border border-slate-100 bg-[#fbfcfa] p-3.5 sm:gap-4 sm:p-4">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-100 text-accent-800"><BriefcaseBusiness className="h-5 w-5" /></span>
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-slate-900">Organization tools</p>
@@ -86,7 +103,7 @@ export default function LandingPage() {
                   </div>
                   <ArrowRight className="h-5 w-5 shrink-0 text-accent-600" />
                 </div>
-                <div className="flex items-center gap-4 rounded-2xl bg-primary-900 p-4 text-white">
+                <div className="flex items-center gap-3 rounded-2xl bg-primary-900 p-3.5 text-white sm:gap-4 sm:p-4">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10"><ClipboardCheck className="h-5 w-5" /></span>
                   <div>
                     <p className="font-semibold">People-first process</p>
@@ -100,13 +117,9 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section role="note" className="border-y border-amber-200 bg-amber-50 px-4 py-3 text-center text-sm leading-6 text-amber-900">
-        Local demo preview. Email, identity verification, payments, and records are not connected to production services. Please do not submit real sensitive information.
-      </section>
-
-      <section id="how-it-works" className="scroll-mt-28 bg-white px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+      <section id="how-it-works" className="scroll-mt-28 bg-white px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
         <div className="mx-auto max-w-7xl">
-          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+          <div className="landing-reveal flex flex-col justify-between gap-4 md:flex-row md:items-end md:gap-8">
             <div className="max-w-2xl">
               <p className="text-sm font-bold uppercase tracking-[0.15em] text-accent-700">Two pathways, one purpose</p>
               <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">A better starting point for healthcare work.</h2>
@@ -114,11 +127,11 @@ export default function LandingPage() {
             <p className="max-w-md text-sm leading-6 text-slate-600 sm:text-base">Whether you are building your career or looking for qualified people, Rohobot gives you a clear place to begin.</p>
           </div>
 
-          <div className="mt-9 grid gap-5 md:grid-cols-2">
-            {pathways.map((pathway) => {
+          <div className="mt-8 grid gap-4 sm:mt-9 sm:gap-5 md:grid-cols-2">
+            {pathways.map((pathway, index) => {
               const Icon = pathway.icon;
               return (
-                <article key={pathway.title} className="group rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-all hover:-translate-y-1 hover:border-primary-200 hover:shadow-lg sm:p-8">
+                <article key={pathway.title} style={{ animationDelay: `${index * 130}ms` }} className="landing-reveal group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-primary-200 hover:shadow-lg sm:p-8">
                   <span className={`flex h-12 w-12 items-center justify-center rounded-2xl ${pathway.tone}`}><Icon className="h-6 w-6" /></span>
                   <h3 className="mt-5 text-xl font-bold text-slate-900">{pathway.title}</h3>
                   <p className="mt-2 min-h-12 max-w-lg text-sm leading-6 text-slate-600">{pathway.description}</p>
@@ -132,19 +145,6 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section className="bg-primary-900 px-4 py-14 text-white sm:px-6 sm:py-16 lg:px-8">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-7 md:flex-row md:items-center">
-          <div className="max-w-2xl">
-            <p className="text-sm font-semibold uppercase tracking-[0.15em] text-primary-200">Start with Rohobot</p>
-            <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Let&apos;s make healthcare connections count.</h2>
-            <p className="mt-3 text-sm leading-6 text-primary-100 sm:text-base">Choose the path that fits you and take the next step.</p>
-          </div>
-          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
-            <Link href="/login?role=candidate"><Button size="lg" className="w-full bg-white text-primary-900 hover:bg-primary-50 sm:w-auto">Candidate sign in</Button></Link>
-            <Link href="/employer/register"><Button size="lg" className="w-full sm:w-auto">For employers</Button></Link>
-          </div>
-        </div>
-      </section>
     </div>
   );
 }
